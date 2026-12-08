@@ -1,16 +1,19 @@
 # Roadmap
 
-Build the smallest loop that pastes one prompt and returns one reply, then wrap it in the API. Do not start the HTTP server before the desktop driver has succeeded by hand.
+Unanswered laptop questions do not block the build. The Windows driver still has to be proven on the laptop. Each unknown, and the default the code uses until it is answered, is in [questions.md](questions.md).
 
 ## Phase 0 — Office machine
 
-Exit: a written note in this repo of what the laptop actually has.
+Exit: the open items in [questions.md](questions.md) have answers.
 
-- Windows 10 or 11, dedicated office user, screen set to never sleep while plugged in, session stays unlocked.
-- Claude Desktop installed, signed in, updated.
-- **Enable computer use** turned on under Settings → Capabilities.
-- One Cowork task opened, Chrome approved, a manual prompt that opens a page and answers in text.
-- Office IP and port chosen. Callers can reach that port on the LAN.
+Known now:
+
+- The machine is a Windows laptop. The edition is still open.
+- Claude Desktop is installed.
+- Chrome is installed.
+- The ISP address is fixed and the router already has a port forward. This app opens that port by listening. The default is `0.0.0.0:8787`.
+
+Still to check on the laptop: Windows version, computer use, the Claude plan, which surface receives the paste, and the forwarded port number.
 
 ## Phase 1 — Driver spike
 

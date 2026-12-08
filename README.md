@@ -31,17 +31,14 @@ caller                    this laptop                         caller
 | Callbacks | `httpx`, with retries |
 | How it stays running | Tray-less console process, started at user logon |
 
-Why these, and the limits of driving Claude Desktop, are in [docs/architecture.md](docs/architecture.md). The build order is in [docs/roadmap.md](docs/roadmap.md).
+Why these, and the limits of driving Claude Desktop, are in [docs/architecture.md](docs/architecture.md). The build order is in [docs/roadmap.md](docs/roadmap.md). Facts we do not know yet, and the default the code uses for each one, are in [docs/questions.md](docs/questions.md).
 
 ## Office laptop rules
 
 The app has to run in a logged-in desktop session. A Windows service cannot type into Claude Desktop. The laptop stays awake, unlocked, and logged into a dedicated office account. Claude Desktop stays open. On Windows, computer use uses the screen while a job runs, so this machine is for this service, not for someone working at the same time.
 
-## What we still need before writing the app
+## Known so far
 
-1. Claude plan on that laptop (Pro, Max, Team, or Enterprise) and confirmation that **Enable computer use** is on.
-2. Which surface to drive: **Cowork** is the one that can open Chrome and follow links. Plain chat cannot.
-3. The return URL hosts to allow (onboard, agent panel), and whether the webhook must send a shared secret.
-4. Whether each job starts a new Cowork task, or continues one long chat.
-5. A rough volume: jobs per hour, and how long a normal prompt is allowed to run.
-6. The laptop's office IP, and whether callers are only on the LAN.
+The office machine is a Windows laptop with Claude Desktop and Chrome installed. The ISP address is fixed, and the router already forwards a port. Nothing listens there until this app binds it. The default listen address is `0.0.0.0:8787`.
+
+Windows version, computer use, the Claude plan, and the forwarded port number are still open. They are listed in [docs/questions.md](docs/questions.md). The app runs against the assumption under each question, and we change config or the driver when an answer replaces that assumption.

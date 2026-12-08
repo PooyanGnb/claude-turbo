@@ -27,12 +27,12 @@ These shape every later choice.
 
 **Computer use is permissioned.** The first time Claude needs an app, it asks. Unattended jobs stall on that dialog. Before going live, run a setup session that approves Chrome and the other apps the prompts will touch.
 
-**The laptop can act on the office.** A prompt, or text on a webpage Claude reads, can make Claude click, browse, or open files. Use a dedicated Windows user, a work-only Chrome profile, and no personal or finance logins on this machine. Keep the API on the office LAN.
+**The laptop can act on the office.** A prompt, or text on a webpage Claude reads, can make Claude click, browse, or open files. Use a dedicated Windows user, a work-only Chrome profile, and no personal or finance logins on this machine. Every API call needs a bearer token. The listen port is config. A router forward can make that port reachable from outside the office; question 9 in [questions.md](questions.md) records whether that is intended.
 
 ## Components
 
 ```
-                    office LAN
+                    HTTP
  ┌──────────────┐   POST /v1/jobs    ┌─────────────────────────────┐
  │ onboard      │ ─────────────────> │ FastAPI                      │
  │ agent panel  │ <───────────────── │  auth, validate, enqueue    │
@@ -91,10 +91,12 @@ Do not launch Claude with `--remote-debugging-port`. Current builds exit unless 
 
 The API does not care which driver is active. Both implement the same two operations: `submit(prompt) -> None` and `wait_for_reply(timeout) -> str`.
 
+`driver = "auto"` picks `windows` on Windows and `fake` everywhere else. The fake driver returns a stand-in reply so the queue and webhook can run before the laptop is checked. Selectors for the real window are the part Phase 1 will correct; see question 12 in [questions.md](questions.md).
+
 ## Job lifecycle
 
 1. Caller sends `POST /v1/jobs` with a bearer token.
-2. The app checks the token, the prompt, and that `return_url` is on the allowlist.
+2. The app checks the token, the prompt, and the return URL. An empty allowlist accepts any `http` or `https` URL. A non-empty allowlist must include that host.
 3. It stores a row with status `queued` and returns `202`.
 4. The worker sets status `running`, calls the driver, and waits.
 5. On success it stores the text and sets `succeeded`. On timeout or a driver error it sets `failed` and stores the reason.
@@ -105,7 +107,7 @@ Suggested timeout for a job is 10 minutes, configurable. A job that is still `ru
 
 ## API
 
-`Authorization: Bearer <token>` on every call. The token lives in a local config file that is not committed.
+`Authorization: Bearer <token>` on every call except `GET /health`. The token lives in a local config file that is not committed.
 
 ### Create a job
 
@@ -152,27 +154,32 @@ An optional `Idempotency-Key` header returns the original job if the same key is
 
 `status` is `queued`, `running`, `succeeded`, or `failed`.
 
+### Health
+
+`GET /health` needs no token. It returns `{"status": "ok", "driver": "fake"}` so you can check that the port is open. `driver` is the resolved driver name.
+
 ### Webhook
 
 `POST` to the job's `return_url`. Same JSON shape as the GET body. Header `X-Claude-Turbo-Token` carries a shared secret when one is configured, so the caller can reject forged callbacks.
 
-Retries: 5 attempts, delays of 2s, 5s, 15s, 30s, 60s, only for connection errors and HTTP 408, 429, and 5xx.
+Retries: 5 attempts. The first is immediate. The waits before the later attempts are 2s, 5s, 15s, and 30s. Retry only on connection errors and HTTP 408, 429, and 5xx.
 
 ## Config
 
-A local file, for example `config.toml`, not committed:
+A local `config.toml`, not committed. `config.example.toml` lists every key. Defaults match [questions.md](questions.md):
 
-- listen host and port (office IP, not the public internet)
-- API bearer token
-- webhook shared secret
-- return URL allowlist (scheme + host)
-- job timeout seconds
-- path to Claude Desktop, if it is not on the default install path
+- listen `0.0.0.0:8787` (all interfaces, so a router forward has something to hit)
+- API bearer token (required; the example value `change-me` is rejected)
+- webhook shared secret (empty omits the header)
+- return URL allowlist (empty allows any `http` or `https` URL)
+- job timeout seconds (600)
+- driver (`auto`, `fake`, or `windows`)
+- path to Claude Desktop (empty means use the window that is already open)
 
 ## What this app does not do
 
 - It does not call the Claude Messages API.
 - It does not run two prompts at once.
-- It does not expose itself on the public internet.
+- It does not accept calls without the bearer token, including when the listen port is forwarded.
 - It does not approve new computer-use permission dialogs by itself. Those are a setup step.
 - It does not stream tokens. Callers get the finished reply.

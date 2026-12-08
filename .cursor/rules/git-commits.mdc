@@ -1,0 +1,40 @@
+---
+description: Commit every logical change with a square-bracket prefix
+alwaysApply: true
+---
+
+# Git commits
+
+This is a Python project. Commit each logical change in this repo as part of the work. Do not leave a finished change uncommitted, and do not batch unrelated changes into one commit.
+
+## Message format
+
+```
+[type] name: description
+```
+
+- `[type]` uses square brackets.
+- `name` is a short area of the change (a module, command, or feature).
+- `description` is a short imperative sentence saying why the change exists.
+
+## Types
+
+- `[add]` — new capability, module, or file
+- `[update]` — change existing behavior
+- `[bug]` — fix a defect
+- `[remove]` — delete behavior or files
+- `[refactor]` — restructure without changing behavior
+- `[docs]` — documentation only
+- `[test]` — tests only
+- `[chore]` — tooling, config, or maintenance
+
+## Examples
+
+```
+[add] parser: read the turbo config from pyproject
+[update] cli: accept more than one input file
+[bug] cache: keep the last chunk instead of dropping it
+[docs] readme: describe how to run the CLI
+```
+
+Do not commit secrets (`.env`, credentials, keys).

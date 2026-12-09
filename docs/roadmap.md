@@ -21,9 +21,7 @@ Still to check on the laptop: Windows version, that computer use is actually on,
 
 ## Phase 1 — Driver spike
 
-Exit: on the laptop, one prompt pasted into Claude Desktop comes back as the webhook result.
-
-The API already calls the driver. This phase proves the Windows driver against the real window. The laptop steps are in [laptop-test.md](laptop-test.md).
+The text path passed on the laptop: a `continue` job pasted a prompt, Claude replied `pong`, and the job status was `succeeded`. Still to prove: `chat` `new`, and a prompt that opens Chrome. Steps are in [laptop-test.md](laptop-test.md).
 
 - Attach to the open Claude Desktop window.
 - Paste a prompt and submit it with Enter.

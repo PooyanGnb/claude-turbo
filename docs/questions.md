@@ -120,4 +120,4 @@ On the laptop, does Windows UI Automation return Claude's reply, or only window 
 
 **Assumption:** Read text controls from the Claude window. If the text never changes, the job fails with a timeout instead of returning a guessed reply. A `new` job fails if no New chat or New task button is found, instead of pasting into the old chat.
 
-**Answer:**
+**Answer:** On 2026-12-09, `chat` `continue` pasted the prompt and the job succeeded. Claude replied `pong`. `chat` `new` and a Chrome task are not tried yet.

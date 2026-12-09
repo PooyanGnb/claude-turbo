@@ -13,11 +13,11 @@ Known now:
 - Chrome is installed. Computer use must be on. The toggle has not been checked on the laptop yet.
 - The plan is Pro ($20). No upgrade until usage runs out.
 - The screen stays on 24/7.
-- Port `8787`. The laptop's LAN IP is still unknown.
+- Port `8787` on Wi-Fi `192.168.2.33`. The public ISP address is still unread.
 - VPS websites call this laptop over the internet. Their platforms are not pointed here yet.
 - A job may run 12 minutes. Each request sends `chat` as `new` or `continue`.
 
-Still to check on the laptop: Windows version, that computer use is actually on, the LAN IP, and whether the driver can read Claude's reply.
+Still to check on the laptop: Windows version, that computer use is actually on, the public ISP address, and whether the driver can read Claude's reply.
 
 ## Phase 1 — Driver spike
 

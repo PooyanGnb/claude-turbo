@@ -11,7 +11,7 @@ Write a new answer on the **Answer** line. Leave it blank while it is still unkn
 - Chrome is installed. Computer use must be on so Claude can open that Chrome, with the office accounts and the connected MCP servers.
 - The Claude plan is Pro ($20). That plan includes Cowork and computer use. Stay on it until usage limits get in the way.
 - The screen stays on 24/7.
-- The ISP has a fixed public address. The laptop's LAN address is not known yet.
+- The ISP has a fixed public address. The laptop's Wi-Fi address is `192.168.2.33` (gateway `192.168.2.1`).
 - Port `8787` is the listen port. The app opens it by binding `0.0.0.0:8787`.
 - Websites on a VPS call this laptop over the internet. Every call needs the bearer token.
 - Onboard and the agent panel are not callers yet. This app is the API they will call after it exists.
@@ -84,9 +84,9 @@ In Claude Desktop: Settings → Capabilities → Computer use → **Enable compu
 
 **Why:** The app binds that port. The router forward does nothing until something listens.
 
-**Assumption:** Listen on `0.0.0.0:8787`. The LAN IP stays unknown until it is written here.
+**Assumption:** Listen on `0.0.0.0:8787`, which includes `192.168.2.33`. The router forward for 8787 must target that address.
 
-**Answer:** Port `8787` is fine. The IP is not known yet.
+**Answer:** Wi-Fi IPv4 `192.168.2.33`, gateway `192.168.2.1`. Port `8787`. The public ISP address is still unread.
 
 ### 9. Who should be able to connect
 

@@ -39,9 +39,9 @@ The app has to run in a logged-in desktop session. A Windows service cannot type
 
 ## Known so far
 
-The office machine is a Windows laptop with Claude Desktop and Chrome installed. The ISP address is fixed, and the router already forwards a port. Nothing listens there until this app binds it. The default listen address is `0.0.0.0:8787`.
+The office machine is a Windows laptop with Claude Desktop and Chrome installed. The plan is Pro ($20). Computer use must be on. The screen stays on. VPS websites call this laptop over the internet on port `8787`. A job may run 12 minutes, and each request chooses a new Claude chat or the one already open.
 
-Windows version, computer use, the Claude plan, and the forwarded port number are still open. They are listed in [docs/questions.md](docs/questions.md). The app runs against the assumption under each question, and we change config or the driver when an answer replaces that assumption.
+Windows version, the laptop's LAN IP, and whether the driver can read Claude's reply are still open. They are listed in [docs/questions.md](docs/questions.md).
 
 ## Run
 

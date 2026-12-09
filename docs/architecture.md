@@ -27,7 +27,7 @@ These shape every later choice.
 
 **Computer use is permissioned.** The first time Claude needs an app, it asks. Unattended jobs stall on that dialog. Before going live, run a setup session that approves Chrome and the other apps the prompts will touch.
 
-**The laptop can act on the office.** A prompt, or text on a webpage Claude reads, can make Claude click, browse, or open files. Use a dedicated Windows user, a work-only Chrome profile, and no personal or finance logins on this machine. Every API call needs a bearer token. The listen port is config. A router forward can make that port reachable from outside the office; question 9 in [questions.md](questions.md) records whether that is intended.
+**The laptop can act on the office.** A prompt, or text on a webpage Claude reads, can make Claude click, browse, or open files. Use a dedicated Windows user, a work-only Chrome profile, and no personal or finance logins on this machine. Every API call needs a bearer token. The listen port is `0.0.0.0:8787`. Websites on a VPS call this laptop over the internet. The token is what stops everyone else from submitting a prompt.
 
 ## Components
 
@@ -89,7 +89,7 @@ UI Automation on Electron is uneven. If the spike cannot read the reply text, th
 
 Do not launch Claude with `--remote-debugging-port`. Current builds exit unless `CLAUDE_CDP_AUTH` carries a short-lived signature from Anthropic. The inspector path above is the one that does not need that flag.
 
-The API does not care which driver is active. Both implement the same two operations: `submit(prompt) -> None` and `wait_for_reply(timeout) -> str`.
+The API does not care which driver is active. Both implement `submit(prompt, chat)` and `wait_for_reply(timeout)`. `chat` is `new` or `continue`.
 
 `driver = "auto"` picks `windows` on Windows and `fake` everywhere else. The fake driver returns a stand-in reply so the queue and webhook can run before the laptop is checked. Selectors for the real window are the part Phase 1 will correct; see question 12 in [questions.md](questions.md).
 

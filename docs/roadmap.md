@@ -9,11 +9,15 @@ Exit: the open items in [questions.md](questions.md) have answers.
 Known now:
 
 - The machine is a Windows laptop. The edition is still open.
-- Claude Desktop is installed.
-- Chrome is installed.
-- The ISP address is fixed and the router already has a port forward. This app opens that port by listening. The default is `0.0.0.0:8787`.
+- Claude Desktop is installed. Use the main composer, not Claude Code. Cowork if Chat and Cowork are still separate.
+- Chrome is installed. Computer use must be on. The toggle has not been checked on the laptop yet.
+- The plan is Pro ($20). No upgrade until usage runs out.
+- The screen stays on 24/7.
+- Port `8787`. The laptop's LAN IP is still unknown.
+- VPS websites call this laptop over the internet. Their platforms are not pointed here yet.
+- A job may run 12 minutes. Each request sends `chat` as `new` or `continue`.
 
-Still to check on the laptop: Windows version, computer use, the Claude plan, which surface receives the paste, and the forwarded port number.
+Still to check on the laptop: Windows version, that computer use is actually on, the LAN IP, and whether the driver can read Claude's reply.
 
 ## Phase 1 — Driver spike
 

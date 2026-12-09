@@ -1,16 +1,22 @@
 # Questions
 
-Unknowns live here. The app does not read this file. Each open question has the assumption the code uses until you write an answer. When an answer should change behavior, we update config or the driver in the same change.
+Unknowns live here. The app does not read this file. When an answer should change behavior, we update config or the driver in the same change.
 
-Write the answer on the **Answer** line. Leave it blank while it is still unknown.
+Write a new answer on the **Answer** line. Leave it blank while it is still unknown.
 
 ## Known
 
 - The office machine is a Windows laptop. The edition is not known yet.
-- Claude Desktop is installed.
-- Chrome is installed.
-- The ISP has a fixed public address, and the router already has a port forward. Nothing is listening on that port yet. This app opens it by binding the port when it runs.
-- Callers will be onboard and the agent panel. Their hostnames are not known yet.
+- Claude Desktop is installed. Jobs go to the main composer, not Claude Code.
+- Chrome is installed. Computer use must be on so Claude can open that Chrome, with the office accounts and the connected MCP servers.
+- The Claude plan is Pro ($20). That plan includes Cowork and computer use. Stay on it until usage limits get in the way.
+- The screen stays on 24/7.
+- The ISP has a fixed public address. The laptop's LAN address is not known yet.
+- Port `8787` is the listen port. The app opens it by binding `0.0.0.0:8787`.
+- Websites on a VPS call this laptop over the internet. Every call needs the bearer token.
+- Onboard and the agent panel are not callers yet. This app is the API they will call after it exists.
+- A job may run for 12 minutes (`job_timeout_seconds` is 720).
+- Each request chooses `chat`: `new` (default) or `continue`.
 
 ## Open
 
@@ -26,110 +32,92 @@ Run `winver` on the laptop. We need the edition, for example Windows 11 Pro.
 
 ### 2. Computer use
 
-In Claude Desktop: Settings → Capabilities → Computer use → **Enable computer use**. Is it on?
+In Claude Desktop: Settings → Capabilities → Computer use → **Enable computer use**.
 
-**Why:** With it on, Claude can open Chrome and follow links. With it off, the same paste still runs, and Claude can only answer as chat.
+**Why:** This is why the desktop app is used instead of the Claude API. Claude should open Chrome with the office accounts, use the MCP servers already connected there, and read what is on screen.
 
-**Assumption:** The driver pastes into the open Claude window either way. We do not toggle this setting from code.
+**Assumption:** The toggle is turned on by hand. The app does not change it. The first time Claude needs Chrome, someone still has to approve that app.
 
-**Answer:**
+**Answer:** It must be on. Not confirmed on the laptop yet.
 
 ### 3. Claude plan
 
-Pro, Max, Team, or Enterprise?
-
-**Why:** Computer use on Windows needs a paid plan. Team and Enterprise also need an owner to turn the feature on.
+**Why:** Computer use on Windows is included with Pro, Max, and Ultra.
 
 **Assumption:** None in code. The desktop app is already installed and signed in.
 
-**Answer:**
+**Answer:** Pro, $20 a month. Do not upgrade yet. Move to Max only if Pro usage runs out while jobs are running.
 
 ### 4. Which Claude surface
 
-Should jobs land in Cowork, Chat, or Code?
+**Why:** Claude Code is a different product. Chrome with the office accounts is the main Claude Desktop composer. On current Pro plans, Chat and Cowork are often one box. If the app still shows both, Cowork is the one that can open Chrome.
 
-**Why:** Cowork is the surface that can open Chrome and follow links. Chat will not do that work.
+**Assumption:** Paste into the open main composer. Do not switch to Claude Code. Do not click a mode the driver cannot see yet.
 
-**Assumption:** Paste into whatever composer is already focused. Do not switch modes until this is answered.
+**Answer:** Not Claude Code. Open Claude Desktop, type into the normal prompt, and let it open Chrome and answer. If Chat and Cowork are separate buttons, use Cowork.
 
-**Answer:**
+### 5. New chat or the same chat
 
-### 5. New task or one long chat
+**Why:** Website jobs are often unrelated. A caller sometimes needs the previous thread.
 
-Should each job start a new Cowork task, or continue the chat that is already open?
+**Assumption:** The body field `chat` is `new` or `continue`. Omitted means `new`. `new` clicks a button titled New chat or New task, then pastes. `continue` pastes into the chat already on screen. One window means `continue` follows that open chat, not an older chat from another caller after a later job has started.
 
-**Why:** A new task keeps jobs from mixing. One long chat is simpler and is what the first Windows driver does.
-
-**Assumption:** Reuse the open composer. Do not click New task.
-
-**Answer:**
+**Answer:** Each request chooses. Continue the same chat, or start a new one.
 
 ### 6. Return URL hosts and webhook secret
 
-Which hosts may receive the reply? Should the webhook send a shared secret?
+**Why:** The VPS sites that will receive replies do not call this app yet.
 
-**Why:** An empty allowlist accepts any `http` or `https` URL. A secret lets onboard reject a forged callback.
+**Assumption:** `allowlist` is empty, so any `http` or `https` URL is accepted. `webhook_token` is empty, so `X-Claude-Turbo-Token` is not sent. Fill both when the platform URLs and the shared secret exist.
 
-**Assumption:** `allowlist` is empty. `webhook_token` is empty, so `X-Claude-Turbo-Token` is not sent.
-
-**Answer:**
+**Answer:** Those platforms are not built as callers yet. Finish this app, then point them at it. No host list and no webhook secret until then.
 
 ### 7. Volume and time limit
 
-About how many jobs per hour, and how long may one prompt run?
-
 **Why:** One laptop runs one job at a time. The timeout marks a stuck job failed.
 
-**Assumption:** One at a time. `job_timeout_seconds` is 600.
+**Assumption:** One at a time. `job_timeout_seconds` is 720.
 
-**Answer:**
+**Answer:** 12 minutes. Jobs per hour are not set.
 
 ### 8. Forwarded port and LAN address
 
-Which TCP port is forwarded on the router, and to which LAN IP on the laptop?
-
 **Why:** The app binds that port. The router forward does nothing until something listens.
 
-**Assumption:** Listen on `0.0.0.0:8787`. Change `port` in `config.toml` on the laptop if the forward uses another port. That file is not committed.
+**Assumption:** Listen on `0.0.0.0:8787`. The LAN IP stays unknown until it is written here.
 
-**Answer:**
+**Answer:** Port `8787` is fine. The IP is not known yet.
 
 ### 9. Who should be able to connect
 
-Is the router forward meant to be reachable from the internet, or only from the office LAN?
-
 **Why:** A public forward means anyone who has the token can submit a prompt that drives the desktop.
 
-**Assumption:** Bind all interfaces and require `Authorization: Bearer`. The router decides who can reach the port. The example token `change-me` is rejected at startup.
+**Assumption:** Bind all interfaces and require `Authorization: Bearer`. The example token `change-me` is rejected at startup.
 
-**Answer:**
+**Answer:** Reachable from the internet. Websites on a VPS call this laptop. The laptop is the Claude Desktop server.
 
 ### 10. Session
 
-Is Claude signed in on that laptop, and can the screen stay on and unlocked while jobs run?
-
 **Why:** The Windows driver attaches to an open Claude window. It cannot type into a locked session or a Windows service.
 
-**Assumption:** When `driver` is `windows`, Claude is already open and the session is unlocked. The fake driver used on other systems does not need this.
+**Assumption:** When `driver` is `windows`, Claude Desktop is open on the unlocked screen. The fake driver does not need that.
 
-**Answer:**
+**Answer:** The screen stays on 24/7.
 
 ### 11. How a prompt is submitted
 
-In the Cowork composer, does Enter send the prompt?
+**Why:** Callers only speak HTTP. The app has to get the text into Claude Desktop.
 
-**Why:** The Windows driver pastes with the clipboard and then sends Enter.
+**Assumption:** Paste with the clipboard, then press Enter. Shift+Enter is not used. Change this on the laptop if Enter does not send.
 
-**Assumption:** Enter sends. Shift+Enter is not used.
-
-**Answer:**
+**Answer:** The prompt arrives as an API request. The app puts it into Claude Desktop whichever way works.
 
 ### 12. What the driver can read
 
 On the laptop, does Windows UI Automation return Claude's reply, or only window chrome?
 
-**Why:** Claude Desktop is Electron. UI Automation sometimes cannot see the message text. If it cannot, the driver switches to the Node inspector path described in [architecture.md](architecture.md).
+**Why:** Claude Desktop is Electron. UI Automation sometimes cannot see the message text. If it cannot, the driver switches to the Node inspector path described in [architecture.md](architecture.md). The New chat button name is part of this too.
 
-**Assumption:** Read text controls from the Claude window. If the text never changes, the job fails with a timeout instead of returning a guessed reply.
+**Assumption:** Read text controls from the Claude window. If the text never changes, the job fails with a timeout instead of returning a guessed reply. A `new` job fails if no New chat or New task button is found, instead of pasting into the old chat.
 
 **Answer:**

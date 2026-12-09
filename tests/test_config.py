@@ -48,7 +48,15 @@ def test_missing_file(tmp_path: Path) -> None:
 def test_omitted_timeout_is_twelve_minutes(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     path.write_text('api_token = "real-token"\n', encoding="utf-8")
-    assert load_config(path).job_timeout_seconds == 720
+    settings = load_config(path)
+    assert settings.job_timeout_seconds == 720
+    assert settings.log_file == "claude-turbo.log"
+
+
+def test_blank_log_file_uses_the_default(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('api_token = "real-token"\nlog_file = "  "\n', encoding="utf-8")
+    assert load_config(path).log_file == "claude-turbo.log"
 
 
 def test_auto_driver_matches_platform(tmp_path: Path) -> None:

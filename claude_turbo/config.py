@@ -25,6 +25,7 @@ class Settings:
     database: str
     log_prompts: bool
     claude_path: str
+    log_file: str = "claude-turbo.log"
 
 
 class ReturnUrlError(ValueError):
@@ -76,6 +77,11 @@ def load_config(path: Path) -> Settings:
     if not isinstance(log_prompts, bool):
         raise SystemExit("log_prompts must be true or false")
 
+    log_file = raw.get("log_file", "claude-turbo.log")
+    if not isinstance(log_file, str):
+        raise SystemExit("log_file must be a string")
+    log_file = log_file.strip() or "claude-turbo.log"
+
     return Settings(
         host=str(raw.get("host", "0.0.0.0")),
         port=port,
@@ -87,6 +93,7 @@ def load_config(path: Path) -> Settings:
         database=str(raw.get("database", "claude-turbo.db")),
         log_prompts=log_prompts,
         claude_path=str(raw.get("claude_path", "")).strip(),
+        log_file=log_file,
     )
 
 

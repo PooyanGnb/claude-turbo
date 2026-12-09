@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from datetime import datetime
 
 import httpx
 
@@ -13,6 +14,41 @@ from claude_turbo.store import Job, Store
 from claude_turbo.webhook import deliver
 
 log = logging.getLogger("claude_turbo.worker")
+
+
+def job_duration_seconds(started_at: str | None, finished_at: str | None) -> float | None:
+    if not started_at or not finished_at:
+        return None
+    start = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+    finish = datetime.fromisoformat(finished_at.replace("Z", "+00:00"))
+    return max(0.0, (finish - start).total_seconds())
+
+
+def format_job_log(
+    job: Job,
+    *,
+    webhook_attempts: int,
+    webhook_error: str | None,
+    include_prompt: bool,
+) -> str:
+    """One log line: id, status, duration, and errors. The reply text is omitted."""
+    parts = [job.id, f"status={job.status}"]
+    duration = job_duration_seconds(job.started_at, job.finished_at)
+    if duration is not None:
+        parts.append(f"duration={duration:.1f}s")
+    if job.error:
+        parts.append(f"error={job.error}")
+    if webhook_error:
+        parts.append(f"webhook=failed after {webhook_attempts} attempts: {webhook_error}")
+    else:
+        parts.append("webhook=ok")
+    if include_prompt:
+        parts.append(f"prompt={job.prompt}")
+    return " ".join(parts)
+
+
+def console_status(line: str) -> None:
+    print(line, flush=True)
 
 
 class Worker:
@@ -59,10 +95,13 @@ class Worker:
         return True
 
     def _execute(self, job: Job) -> None:
-        if self.settings.log_prompts:
-            log.info("running %s prompt=%s", job.id, job.prompt)
-        else:
-            log.info("running %s chat=%s", job.id, job.chat)
+        console_status(f"running {job.id}")
+        try:
+            self._run_and_deliver(job)
+        finally:
+            console_status("listening")
+
+    def _run_and_deliver(self, job: Job) -> None:
         try:
             result = self.driver.run(
                 job.prompt,
@@ -70,9 +109,11 @@ class Worker:
                 chat=job.chat,
             )
         except DriverError as exc:
+            console_status(f"driver error: {exc}")
             self.store.finish(job.id, status="failed", error=str(exc))
         except Exception as exc:
             log.exception("job %s failed", job.id)
+            console_status(f"driver error: {exc}")
             self.store.finish(job.id, status="failed", error=f"driver failed: {exc}")
         else:
             if not result or not result.strip():
@@ -89,7 +130,13 @@ class Worker:
             self.client,
         )
         self.store.record_webhook(job.id, attempts, error)
-        if error:
-            log.warning("webhook for %s failed after %s attempts: %s", job.id, attempts, error)
-        else:
-            log.info("finished %s status=%s", job.id, finished.status)
+        recorded = self.store.get(job.id) or finished
+        log.info(
+            "%s",
+            format_job_log(
+                recorded,
+                webhook_attempts=attempts,
+                webhook_error=error,
+                include_prompt=self.settings.log_prompts,
+            ),
+        )

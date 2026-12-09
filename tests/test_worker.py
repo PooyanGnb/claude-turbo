@@ -1,4 +1,6 @@
+import logging
 import threading
+from dataclasses import replace
 
 import httpx
 
@@ -129,4 +131,95 @@ def test_one_job_runs_at_a_time(tmp_path) -> None:
     finally:
         driver.release.set()
         worker.stop()
+    store.close()
+
+
+def test_job_log_omits_prompt_and_reply(tmp_path, caplog) -> None:
+    caplog.set_level(logging.INFO, logger="claude_turbo.worker")
+    store = Store(str(tmp_path / "jobs.db"))
+    worker = Worker(store, FakeDriver(), settings(tmp_path), client=ok_client())
+    prompt = "office roster secret"
+    store.create_job(
+        prompt=prompt,
+        return_url="https://example.test/hook",
+        metadata={},
+        idempotency_key=None,
+    )
+    worker.step()
+    text = caplog.text
+    assert "status=succeeded" in text
+    assert "duration=" in text
+    assert "webhook=ok" in text
+    assert prompt not in text
+    assert "fake-driver" not in text
+    store.close()
+
+
+def test_job_log_includes_prompt_when_configured(tmp_path, caplog) -> None:
+    caplog.set_level(logging.INFO, logger="claude_turbo.worker")
+    store = Store(str(tmp_path / "jobs.db"))
+    cfg = replace(settings(tmp_path), log_prompts=True)
+    worker = Worker(store, FakeDriver(), cfg, client=ok_client())
+    store.create_job(
+        prompt="office roster secret",
+        return_url="https://example.test/hook",
+        metadata={},
+        idempotency_key=None,
+    )
+    worker.step()
+    assert "prompt=office roster secret" in caplog.text
+    assert "fake-driver" not in caplog.text
+    store.close()
+
+
+def test_job_log_records_webhook_failure(tmp_path, caplog) -> None:
+    caplog.set_level(logging.INFO, logger="claude_turbo.worker")
+    store = Store(str(tmp_path / "jobs.db"))
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(400)))
+    worker = Worker(store, FakeDriver(), settings(tmp_path), client=client)
+    store.create_job(
+        prompt="hello",
+        return_url="https://example.test/hook",
+        metadata={},
+        idempotency_key=None,
+    )
+    worker.step()
+    assert "status=succeeded" in caplog.text
+    assert "webhook=failed after 1 attempts: HTTP 400" in caplog.text
+    store.close()
+    client.close()
+
+
+def test_console_status_for_success_and_driver_error(tmp_path, capsys) -> None:
+    store = Store(str(tmp_path / "jobs.db"))
+    worker = Worker(store, FakeDriver(), settings(tmp_path), client=ok_client())
+    job = store.create_job(
+        prompt="hello",
+        return_url="https://example.test/hook",
+        metadata={},
+        idempotency_key=None,
+    )
+    worker.step()
+    success = capsys.readouterr().out
+    assert f"running {job.id}" in success
+    assert "listening" in success
+    assert "driver error" not in success
+
+    class Broken(FakeDriver):
+        def run(self, prompt: str, timeout: float, *, chat: str = "new") -> str:
+            del prompt, timeout, chat
+            raise DriverError("Claude Desktop window not found")
+
+    worker.driver = Broken()
+    failed = store.create_job(
+        prompt="again",
+        return_url="https://example.test/hook",
+        metadata={},
+        idempotency_key=None,
+    )
+    worker.step()
+    failure = capsys.readouterr().out
+    assert f"running {failed.id}" in failure
+    assert "driver error: Claude Desktop window not found" in failure
+    assert "listening" in failure
     store.close()

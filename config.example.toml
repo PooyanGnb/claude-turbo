@@ -22,6 +22,10 @@ job_timeout_seconds = 720
 driver = "auto"
 
 database = "claude-turbo.db"
+
+# Job id, status, duration, and errors. The reply is not written.
+# Prompt text is included only when log_prompts is true.
+log_file = "claude-turbo.log"
 log_prompts = false
 
 # Optional path to Claude.exe. Empty uses the newest app-* install

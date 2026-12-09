@@ -190,11 +190,29 @@ Read `error` from `GET /v1/jobs/JOB_ID`. Keep the server window text too.
 
 | `error` | What it means |
 |---|---|
-| `Claude Desktop window not found` | Claude Desktop is closed, or the window title does not contain `Claude`. Open it and try again. |
+| `Claude Desktop window not found` | No window titled Claude was there when the prompt was pasted. If Claude was closed, the driver tries to start it first. |
+| `Claude Desktop was not found` | No `app-*` install was found. Set `claude_path` in `config.toml` to `Claude.exe`. |
+| `Claude Desktop did not become ready` | Claude was started, or was already open, and the composer did not appear within 60 seconds. |
 | `could not start a new Claude chat` | Send `chat` as `continue`, or tell us the real label of the new-chat button. |
 | `timed out waiting for Claude reply; the window text did not change` | The paste may have worked, but Windows could not read the message text. Question 12 is "no". This is the known Electron risk. Stop here and report it. |
 | `could not paste the prompt into Claude Desktop` | The window was found and the keystrokes failed. Report the rest of the error. |
 | `pywinauto could not load` or `DLL load failed while importing win32ui` | The package is installed, but its DLLs are hidden inside the virtualenv. From the project folder run `copy .venv\Lib\site-packages\pywin32_system32\*.dll .venv\Scripts\` and start the server again. |
 | status stays `running` until 12 minutes, screen shows an approval popup | Approve the app Claude asked for, then send a new job. |
 
-Do not start phase 3 (start at logon) until phase 1 has passed.
+## Phase 3 — start at logon
+
+Do this only after phase 1 has passed. The task starts the API at logon. If the driver is still wrong, leave the task unregistered.
+
+In the project folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\register-logon-task.ps1
+```
+
+The task is named `claude-turbo`. It runs as the user who registered it, and only in that user's interactive session. That is the session that can type into Claude. Leave the screen unlocked.
+
+After the next logon the API is already listening. Do not also run `python -m claude_turbo` in a second window. The second start fails because port 8787 is already taken.
+
+The console prints `listening` when idle, `running job_…` while a job runs, and `driver error: …` when the driver fails. Job id, status, duration, and errors are appended to `claude-turbo.log`. Prompt text stays out of that file unless `log_prompts` is true.
+
+If Claude Desktop is closed, the driver starts the newest `app-*` install under `%LOCALAPPDATA%\AnthropicClaude` and waits up to 60 seconds for the composer. Set `claude_path` in `config.toml` when Claude lives somewhere else.

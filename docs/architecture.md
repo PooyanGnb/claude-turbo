@@ -177,7 +177,8 @@ A local `config.toml`, not committed. `config.example.toml` lists every key. Def
 - return URL allowlist (empty allows any `http` or `https` URL)
 - job timeout seconds (720)
 - driver (`auto`, `fake`, or `windows`)
-- path to Claude Desktop (empty means use the window that is already open)
+- path to Claude Desktop (empty uses the newest `app-*` install under `%LOCALAPPDATA%\AnthropicClaude` and starts it when the window is closed)
+- log file (default `claude-turbo.log`; prompt text only when `log_prompts` is true)
 
 ## What this app does not do
 

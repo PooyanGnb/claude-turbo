@@ -44,13 +44,15 @@ In the repo now, and covered by tests with the fake driver. On the laptop, copy 
 
 ## Phase 3 — Stay running
 
+In the repo now, and covered by tests that do not need the laptop. After phase 1 passes, run `scripts/register-logon-task.ps1` on the laptop. A second `python -m claude_turbo` fails because the port is already taken.
+
 Exit: the laptop can reboot, the user logs on, and the API is listening again without a person starting it.
 
-- Task Scheduler trigger at logon.
-- If Claude Desktop is closed, start it and wait until the composer is ready.
+- Task Scheduler trigger at logon, in the interactive session (`scripts/register-logon-task.ps1`).
+- If Claude Desktop is closed, start the newest `app-*` install and wait until the composer is ready. Set `claude_path` when that install is somewhere else.
 - A job left `running` across a restart is marked `failed`.
-- A local log file with job id, status, duration, and errors. Prompt text stays out of the log unless config turns that on.
-- A one-line console status is enough here: `listening`, `running job_…`, or `driver error`.
+- `log_file` records job id, status, duration, and errors. Prompt text stays out unless `log_prompts` is true. The reply text is not logged.
+- Console status is `listening`, `running job_…`, or `driver error`. The startup line still includes the listen address.
 
 ## Phase 4 — Callers
 

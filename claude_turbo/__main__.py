@@ -22,7 +22,7 @@ def main(argv: list[str] | None = None) -> None:
     settings = load_config(Path(args.config))
     store = Store(settings.database)
     try:
-        driver = build_driver(settings.driver)
+        driver = build_driver(settings.driver, claude_path=settings.claude_path)
     except DriverError as exc:
         raise SystemExit(str(exc)) from exc
     app = create_app(settings, store, driver)

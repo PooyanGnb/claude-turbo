@@ -1,4 +1,7 @@
-"""Drive the open Claude Desktop window with Windows UI Automation.
+"""Drive Claude Desktop with Windows UI Automation.
+
+If the window is closed, ensure_ready starts the installed app and waits
+until the composer is ready.
 
 Selectors and the reply heuristic are the part to correct on the laptop.
 See docs/questions.md, question 12. This module imports pywinauto only when
@@ -8,14 +11,17 @@ a method runs on Windows.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 from claude_turbo.drivers.base import Driver, DriverError
+from claude_turbo.drivers.launch import START_TIMEOUT_SECONDS, open_claude, resolve_claude_exe
 
 WINDOW_TITLE_RE = ".*Claude.*"
 NEW_CHAT_TITLES = ("New chat", "New task")
+COMPOSER_TYPES = ("Edit", "Document")
 
 
 def _import_desktop():
@@ -49,10 +55,28 @@ def next_stable_count(before: str, previous: str, current: str, stable_count: in
 
 
 class WindowsDriver(Driver):
-    def __init__(self, poll_seconds: float = 1.0, stable_polls: int = 2) -> None:
+    def __init__(
+        self,
+        poll_seconds: float = 1.0,
+        stable_polls: int = 2,
+        claude_path: str = "",
+        start_timeout: float = START_TIMEOUT_SECONDS,
+    ) -> None:
         self.poll_seconds = poll_seconds
         self.stable_polls = stable_polls
+        self.claude_path = claude_path
+        self.start_timeout = start_timeout
         self._before = ""
+
+    def ensure_ready(self) -> None:
+        self._require_windows()
+        open_claude(
+            is_ready=self._composer_ready,
+            is_running=self._window_exists,
+            launch=self._launch_claude,
+            timeout=self.start_timeout,
+            poll_seconds=self.poll_seconds,
+        )
 
     def submit(self, prompt: str, *, chat: str = "new") -> None:
         self._require_windows()
@@ -91,14 +115,48 @@ class WindowsDriver(Driver):
         if sys.platform != "win32":
             raise DriverError("windows driver only runs on Windows")
 
-    def _window(self):
+    def _window(self, timeout: float = 5):
         Desktop = _import_desktop()
         try:
             window = Desktop(backend="uia").window(title_re=WINDOW_TITLE_RE)
-            window.wait("exists ready", timeout=5)
+            window.wait("exists ready", timeout=timeout)
         except Exception as exc:
             raise DriverError("Claude Desktop window not found") from exc
         return window
+
+    def _window_exists(self) -> bool:
+        try:
+            self._window(timeout=1)
+        except DriverError:
+            return False
+        return True
+
+    def _composer_ready(self) -> bool:
+        try:
+            window = self._window(timeout=1)
+        except DriverError:
+            return False
+        return _has_composer(window)
+
+    def _launch_claude(self) -> None:
+        local = os.environ.get("LOCALAPPDATA", "")
+        root = Path(local) / "AnthropicClaude" if local else Path("AnthropicClaude")
+        exe = resolve_claude_exe(self.claude_path, root)
+        self._start_process(exe)
+
+    def _start_process(self, exe: Path) -> None:
+        flags = 0
+        flags |= getattr(subprocess, "DETACHED_PROCESS", 0)
+        flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        try:
+            subprocess.Popen(
+                [str(exe)],
+                cwd=str(exe.parent),
+                close_fds=True,
+                creationflags=flags,
+            )
+        except OSError as exc:
+            raise DriverError(f"could not start Claude Desktop: {exc}") from exc
 
     def _start_new_chat(self, window) -> None:
         for title in NEW_CHAT_TITLES:
@@ -113,7 +171,7 @@ class WindowsDriver(Driver):
 
     def _focus_composer(self, window) -> None:
         window.set_focus()
-        for control_type in ("Edit", "Document"):
+        for control_type in COMPOSER_TYPES:
             matches = window.descendants(control_type=control_type)
             if matches:
                 target = matches[-1]
@@ -132,6 +190,17 @@ class WindowsDriver(Driver):
             return "\n".join(parts)
         except Exception as exc:
             raise DriverError(f"could not read Claude Desktop: {exc}") from exc
+
+
+def _has_composer(window) -> bool:
+    """True when an Edit or Document control exists. Does not click or focus."""
+    for control_type in COMPOSER_TYPES:
+        try:
+            if window.descendants(control_type=control_type):
+                return True
+        except Exception:
+            continue
+    return False
 
 
 def _set_clipboard(text: str) -> None:

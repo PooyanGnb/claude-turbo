@@ -8,6 +8,10 @@ class DriverError(Exception):
 
 
 class Driver:
+    def ensure_ready(self) -> None:
+        """Make sure the composer can take a prompt. The fake driver does nothing."""
+        return
+
     def submit(self, prompt: str, *, chat: str = "new") -> None:
         raise NotImplementedError
 
@@ -15,5 +19,6 @@ class Driver:
         raise NotImplementedError
 
     def run(self, prompt: str, timeout: float, *, chat: str = "new") -> str:
+        self.ensure_ready()
         self.submit(prompt, chat=chat)
         return self.wait_for_reply(timeout)

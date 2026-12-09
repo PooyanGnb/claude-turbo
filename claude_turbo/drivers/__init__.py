@@ -11,11 +11,11 @@ from claude_turbo.drivers.windows import WindowsDriver
 __all__ = ["Driver", "DriverError", "FakeDriver", "WindowsDriver", "build_driver"]
 
 
-def build_driver(name: str) -> Driver:
+def build_driver(name: str, *, claude_path: str = "") -> Driver:
     if name == "fake":
         return FakeDriver()
     if name == "windows":
         if sys.platform != "win32":
             raise DriverError("driver 'windows' only runs on Windows")
-        return WindowsDriver()
+        return WindowsDriver(claude_path=claude_path)
     raise DriverError(f"unknown driver {name!r}")

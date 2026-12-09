@@ -24,5 +24,6 @@ driver = "auto"
 database = "claude-turbo.db"
 log_prompts = false
 
-# Optional path to Claude.exe. Empty attaches only when the window is already open.
+# Optional path to Claude.exe. Empty uses the newest app-* install
+# under %LOCALAPPDATA%\AnthropicClaude. The Squirrel stub claude.exe is not used.
 claude_path = ""

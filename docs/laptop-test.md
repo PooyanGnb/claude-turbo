@@ -33,7 +33,7 @@ py -3 --version
 3. Open Claude Desktop and sign in on the Pro plan.
 4. Settings → Capabilities → Computer use → turn **Enable computer use** on. Question 2 stays "not confirmed" until you have seen this switch on.
 5. If the app shows separate **Chat** and **Cowork** controls, open **Cowork**. If there is only one prompt box, use that. Do not open Claude Code.
-6. Chrome is installed. Send one prompt yourself: ask Claude to open Chrome. If it asks to use Chrome, approve it. Wait until it answers. This approval is required. The API will not click that permission dialog for you.
+6. Chrome is installed. Install the **Claude** extension in that Chrome, open Chrome, and sign the extension into the same account as Claude Desktop. The extension icon should show that it is connected. Then ask Claude yourself to open Chrome. If it asks permission, approve it. The API will not click that dialog, and it will not use Claude's built-in browser. The office Chrome, with its accounts, is the one we want.
 7. Leave Claude Desktop open. The screen stays on and unlocked. Power settings: when plugged in, never sleep.
 8. Find the laptop's LAN address. In PowerShell:
 
@@ -151,7 +151,7 @@ Post one more job, `chat` `continue` or `new` depending on which one worked:
 Open Chrome and tell me the title of the page you land on. Then stop.
 ```
 
-If Claude asks to use Chrome and nobody is there to approve it, the job sits until the 12 minute limit and then fails. Approve Chrome, then send the job again.
+If Claude says the extension is not connected, open Chrome and sign the Claude extension into the same account, then send the job again. If it asks to use Chrome and nobody is there to approve it, the job sits until the 12 minute limit and then fails. Approve Chrome, then send the job again. Do not accept the built-in Claude browser.
 
 Pass: `status` is `succeeded` and `result` describes the Chrome page.
 

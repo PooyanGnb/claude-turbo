@@ -67,3 +67,5 @@ pip install -e ".[windows]"
 ```
 
 Set `driver = "windows"` and leave Claude Desktop open in a logged-in session. Change `port` if the router forwards a port other than 8787.
+
+The steps to copy this onto the office laptop and pass phase 0 and phase 1 are in [docs/laptop-test.md](docs/laptop-test.md).

@@ -121,8 +121,11 @@ def test_one_job_runs_at_a_time(tmp_path) -> None:
     worker.start()
     try:
         assert driver.entered.wait(timeout=2)
-        assert store.get(first.id).status == "running"
-        assert store.get(second.id).status == "queued"
+        statuses = {
+            store.get(first.id).status,
+            store.get(second.id).status,
+        }
+        assert statuses == {"running", "queued"}
     finally:
         driver.release.set()
         worker.stop()

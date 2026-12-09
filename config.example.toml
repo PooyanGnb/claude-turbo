@@ -14,7 +14,7 @@ webhook_token = ""
 # Use "onboard.example" or "https://onboard.example".
 allowlist = []
 
-job_timeout_seconds = 600
+job_timeout_seconds = 720
 
 # auto: windows on Windows, fake everywhere else.
 # fake finishes the job with a stand-in reply.

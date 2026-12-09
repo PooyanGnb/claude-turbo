@@ -45,6 +45,12 @@ def test_missing_file(tmp_path: Path) -> None:
         load_config(tmp_path / "missing.toml")
 
 
+def test_omitted_timeout_is_twelve_minutes(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('api_token = "real-token"\n', encoding="utf-8")
+    assert load_config(path).job_timeout_seconds == 720
+
+
 def test_auto_driver_matches_platform(tmp_path: Path) -> None:
     settings = load_config(_write(tmp_path / "config.toml"))
     expected = "windows" if sys.platform == "win32" else "fake"

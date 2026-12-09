@@ -103,7 +103,7 @@ The API does not care which driver is active. Both implement the same two operat
 6. It POSTs the outcome to `return_url`. Delivery failure does not change the job result. The attempt count and last error are stored, and the client retries with backoff.
 7. `GET /v1/jobs/{id}` always returns the stored job, so a caller can recover if the webhook was missed.
 
-Suggested timeout for a job is 10 minutes, configurable. A job that is still `running` after a process restart is marked `failed` with reason `worker restarted while job was running`. Claude may still be finishing that turn; the next job starts a new turn only after the driver sees an idle composer.
+Suggested timeout for a job is 12 minutes, configurable. A job that is still `running` after a process restart is marked `failed` with reason `worker restarted while job was running`. Claude may still be finishing that turn; the next job starts a new turn only after the driver sees an idle composer.
 
 ## API
 
@@ -172,7 +172,7 @@ A local `config.toml`, not committed. `config.example.toml` lists every key. Def
 - API bearer token (required; the example value `change-me` is rejected)
 - webhook shared secret (empty omits the header)
 - return URL allowlist (empty allows any `http` or `https` URL)
-- job timeout seconds (600)
+- job timeout seconds (720)
 - driver (`auto`, `fake`, or `windows`)
 - path to Claude Desktop (empty means use the window that is already open)
 

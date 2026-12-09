@@ -56,7 +56,7 @@ def load_config(path: Path) -> Settings:
         raise SystemExit("port must be between 1 and 65535")
 
     try:
-        timeout = float(raw.get("job_timeout_seconds", 600))
+        timeout = float(raw.get("job_timeout_seconds", 720))
     except (TypeError, ValueError) as exc:
         raise SystemExit("job_timeout_seconds must be a number") from exc
     if timeout <= 0:

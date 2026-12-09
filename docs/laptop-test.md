@@ -1,6 +1,6 @@
-# Laptop test for phase 0 and phase 1
+# Laptop test for phase 0, phase 1, and phase 3
 
-Phase 1 is not finished yet. The API and the Windows driver are in this repo. They pass when this laptop pastes one prompt into Claude Desktop and the job result is Claude's reply.
+Phase 1 is not finished yet. The API and the Windows driver are in this repo. They pass when this laptop pastes one prompt into Claude Desktop and the job result is Claude's reply. Phase 3 is the stay-running test at the bottom. Do that after phase 1 passes.
 
 Run the app in the logged-in desktop session. A Windows service cannot type into Claude. Leave the PowerShell window open while you test. Do not use the mouse or keyboard on that laptop after you send a job. Claude and the driver share the screen.
 
@@ -199,20 +199,137 @@ Read `error` from `GET /v1/jobs/JOB_ID`. Keep the server window text too.
 | `pywinauto could not load` or `DLL load failed while importing win32ui` | The package is installed, but its DLLs are hidden inside the virtualenv. From the project folder run `copy .venv\Lib\site-packages\pywin32_system32\*.dll .venv\Scripts\` and start the server again. |
 | status stays `running` until 12 minutes, screen shows an approval popup | Approve the app Claude asked for, then send a new job. |
 
-## Phase 3 — start at logon
+## Phase 3 — stay running
 
-Do this only after phase 1 has passed. The task starts the API at logon. If the driver is still wrong, leave the task unregistered.
+Do this only after phase 1 has passed. Copy this newer project onto the laptop first. The phase 1 copy does not have these checks.
 
-In the project folder:
+Stop the server with Ctrl+C before each restart below. Leave Claude's screen alone after you send a job.
+
+Use the same `$token` as phase 1. Jobs in this section use `chat = continue`, so a missing New chat button does not fail phase 3.
+
+### 1. Console status and the log file
+
+Start the server with Claude Desktop already open:
+
+```powershell
+python -m claude_turbo
+```
+
+Pass for the startup line: it still contains `listening` and `driver=windows`.
+
+In a second PowerShell window:
+
+```powershell
+$token = "THE_TOKEN_FROM_config.toml"
+$body = @{
+  prompt = "Reply with exactly the word logged and nothing else."
+  return_url = "https://httpbin.org/post"
+  chat = "continue"
+} | ConvertTo-Json
+
+Invoke-RestMethod http://127.0.0.1:8787/v1/jobs `
+  -Method Post `
+  -Headers @{ Authorization = "Bearer $token" } `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+Watch the server window. Then read the log from the project folder:
+
+```powershell
+Get-Content .\claude-turbo.log -Tail 5
+```
+
+Pass when all of these are true:
+
+- The server window showed `running job_…` and then `listening`.
+- `GET /v1/jobs/JOB_ID` has `status` `succeeded` and `result` contains `logged`.
+- The log line for that job id contains `status=succeeded`, `duration=`, and `webhook=ok`.
+- The log file does not contain the prompt text `Reply with exactly the word logged`.
+
+### 2. Start Claude when it is closed
+
+Stop the server with Ctrl+C. Quit Claude Desktop, including the tray icon, so no Claude window is open. Start the server again.
+
+Post another `continue` job. Prompt: `Reply with exactly the word started and nothing else.`
+
+Pass: within about a minute Claude's window opens by itself, `status` is `succeeded`, and `result` contains `started`. You did not open Claude yourself.
+
+If `error` contains `Set claude_path`, find the real program and put that path in `config.toml`:
+
+```powershell
+Get-ChildItem "$env:LOCALAPPDATA\AnthropicClaude\app-*\claude.exe"
+```
+
+Use the path inside the newest `app-*` folder. Restart the server and send the job again. Do not point `claude_path` at `AnthropicClaude\claude.exe` with no `app-*` folder. That stub crashes.
+
+### 3. A restart fails the job that was running
+
+Claude can stay open. Start the server. Post a job whose prompt is:
+
+```text
+Wait 45 seconds, then reply with exactly the word later.
+```
+
+When the server window shows `running job_…`, press Ctrl+C in that window. Start the server again. Read the same job id:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8787/v1/jobs/JOB_ID `
+  -Headers @{ Authorization = "Bearer $token" }
+```
+
+Pass: `status` is `failed` and `error` is `worker restarted while job was running`.
+
+Wait until Claude looks idle. The interrupted turn may still finish on screen. Then post `Reply with exactly the word pong and nothing else.` Pass: that new job is `succeeded`. The queue recovered.
+
+### 4. Logon task
+
+Stop the server with Ctrl+C so port 8787 is free.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\register-logon-task.ps1
+(Get-ScheduledTask -TaskName claude-turbo).Principal.LogonType
+Start-ScheduledTask -TaskName claude-turbo
 ```
 
-The task is named `claude-turbo`. It runs as the user who registered it, and only in that user's interactive session. That is the session that can type into Claude. Leave the screen unlocked.
+Pass for the task itself: `LogonType` is `Interactive`.
 
-After the next logon the API is already listening. Do not also run `python -m claude_turbo` in a second window. The second start fails because port 8787 is already taken.
+Wait a few seconds, then from the second window:
 
-The console prints `listening` when idle, `running job_…` while a job runs, and `driver error: …` when the driver fails. Job id, status, duration, and errors are appended to `claude-turbo.log`. Prompt text stays out of that file unless `log_prompts` is true.
+```powershell
+Invoke-RestMethod http://127.0.0.1:8787/health
+```
 
-If Claude Desktop is closed, the driver starts the newest `app-*` install under `%LOCALAPPDATA%\AnthropicClaude` and waits up to 60 seconds for the composer. Set `claude_path` in `config.toml` when Claude lives somewhere else.
+Pass: `status` is `ok` and `driver` is `windows`. You did not run `python -m claude_turbo` yourself. A console window may appear. If it does not, the health check and `claude-turbo.log` are the proof.
+
+In that same second window, try to start another copy:
+
+```powershell
+python -m claude_turbo
+```
+
+Pass: that process exits because the port is already taken, and another health check still returns `ok`.
+
+Post one more `continue` job: `Reply with exactly the word awake and nothing else.` Pass: `status` is `succeeded` and `result` contains `awake`.
+
+### 5. Reboot
+
+Restart the laptop and log on. Do not start Python. Reconnect AnyDesk after the desktop is up. A sign-out drops the AnyDesk session. That is expected.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8787/health
+Get-ScheduledTaskInfo -TaskName claude-turbo | Select-Object LastTaskResult
+```
+
+Pass: health is `ok` with `driver` `windows`, and `LastTaskResult` is `0`. You did not start the server by hand.
+
+If health fails, read the task result and `claude-turbo.log`. `LastTaskResult` other than `0` means the task did not stay up. The usual cause is the manual server was still running at logon, or `.venv\Scripts\python.exe` is missing.
+
+## Phase 3 pass
+
+Phase 3 is passed when:
+
+- A closed Claude Desktop was opened by a job, and that job's `result` is Claude's reply.
+- The log line has the job id, `status=succeeded`, and `duration=`, and it does not contain the prompt.
+- A job that was `running` when the server stopped is `failed` with `worker restarted while job was running`.
+- After a reboot and logon, `GET /health` works before anyone starts Python.

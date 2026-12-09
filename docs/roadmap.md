@@ -44,7 +44,7 @@ In the repo now, and covered by tests with the fake driver. On the laptop, copy 
 
 ## Phase 3 — Stay running
 
-In the repo now, and covered by tests that do not need the laptop. After phase 1 passes, run `scripts/register-logon-task.ps1` on the laptop. A second `python -m claude_turbo` fails because the port is already taken.
+In the repo now. The Mac tests cover the launch decision, the log line, and the console status. The laptop steps are in [laptop-test.md](laptop-test.md) under Phase 3. Do those after phase 1 passes.
 
 Exit: the laptop can reboot, the user logs on, and the API is listening again without a person starting it.
 

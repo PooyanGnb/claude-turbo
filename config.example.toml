@@ -1,0 +1,28 @@
+# Copy to config.toml and set api_token. config.toml is not committed.
+# Defaults match the assumptions in docs/questions.md.
+
+host = "0.0.0.0"
+port = 8787
+
+# Required. Startup rejects the value "change-me".
+api_token = "change-me"
+
+# Sent as X-Claude-Turbo-Token on the webhook. Empty omits the header.
+webhook_token = ""
+
+# Hosts that may receive the reply. Empty allows any http or https URL.
+# Use "onboard.example" or "https://onboard.example".
+allowlist = []
+
+job_timeout_seconds = 600
+
+# auto: windows on Windows, fake everywhere else.
+# fake finishes the job with a stand-in reply.
+# windows pastes into the open Claude Desktop window.
+driver = "auto"
+
+database = "claude-turbo.db"
+log_prompts = false
+
+# Optional path to Claude.exe. Empty attaches only when the window is already open.
+claude_path = ""

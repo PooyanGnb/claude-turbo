@@ -42,3 +42,28 @@ The app has to run in a logged-in desktop session. A Windows service cannot type
 The office machine is a Windows laptop with Claude Desktop and Chrome installed. The ISP address is fixed, and the router already forwards a port. Nothing listens there until this app binds it. The default listen address is `0.0.0.0:8787`.
 
 Windows version, computer use, the Claude plan, and the forwarded port number are still open. They are listed in [docs/questions.md](docs/questions.md). The app runs against the assumption under each question, and we change config or the driver when an answer replaces that assumption.
+
+## Run
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+cp config.example.toml config.toml
+```
+
+Set `api_token` in `config.toml`. The example value `change-me` is rejected. Then:
+
+```bash
+python -m claude_turbo
+```
+
+The process binds `0.0.0.0:8787` unless `config.toml` says otherwise. That is what opens the port. On Windows, the first launch may ask to allow Python through the firewall. `GET /health` checks that the port is open and needs no token.
+
+Off Windows, `driver = "auto"` uses the fake driver. A job still goes through the queue and the webhook, and the reply is `fake-driver:` plus the prompt. On the laptop, activate the virtualenv with `.venv\Scripts\activate` and install the Windows extra:
+
+```bash
+pip install -e ".[windows]"
+```
+
+Set `driver = "windows"` and leave Claude Desktop open in a logged-in session. Change `port` if the router forwards a port other than 8787.

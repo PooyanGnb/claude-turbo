@@ -17,26 +17,28 @@ Still to check on the laptop: Windows version, computer use, the Claude plan, wh
 
 ## Phase 1 — Driver spike
 
-Exit: a script on the laptop submits one prompt to Cowork and prints the reply. No HTTP yet.
+Exit: on the laptop, one prompt pasted into Claude Desktop comes back as the webhook result.
 
-- Launch or attach to the already-open Claude Desktop window.
-- Paste a fixed prompt and submit it.
-- Wait until the reply finishes, with a timeout.
-- Print the reply text.
-- If UI Automation cannot read the text, switch the spike to the Node inspector path in [architecture.md](architecture.md) before writing more code.
+The API already calls the driver. This phase proves the Windows driver against the real window.
 
-This phase is the risk. Later phases assume it passed.
+- Attach to the open Claude Desktop window.
+- Paste a prompt and submit it with Enter.
+- Wait until the reply text settles, with a timeout.
+- Return that text.
+- If UI Automation cannot read the text, switch to the Node inspector path in [architecture.md](architecture.md) before relying on it.
+
+This phase is the risk.
 
 ## Phase 2 — Job API
 
-Exit: from another machine on the LAN, `POST /v1/jobs` runs a prompt and the laptop POSTs the reply to a test return URL.
+In the repo now, and covered by tests with the fake driver. On the laptop, copy `config.example.toml` to `config.toml`, set `api_token`, set `driver` to `windows`, and set `port` if the router does not forward 8787.
 
-- FastAPI app with the contract in [architecture.md](architecture.md).
-- Bearer token and return URL allowlist.
-- SQLite queue, single worker, statuses `queued` / `running` / `succeeded` / `failed`.
-- Webhook POST with the retry schedule.
+- `POST /v1/jobs`, `GET /v1/jobs/{id}`, and `GET /health`, with the bearer token from config.
+- Empty allowlist allows any http or https URL until question 6 is answered.
+- SQLite queue, one worker, and a running job is failed after a restart.
+- Webhook POST with retries.
 - `GET /v1/jobs/{id}` for when the webhook is missed.
-- Each job uses a new Cowork task if Phase 0 showed that a fresh task is reliable. Otherwise reuse one task and record that limit.
+- Reuse the open Claude composer until question 5 is answered.
 
 ## Phase 3 — Stay running
 

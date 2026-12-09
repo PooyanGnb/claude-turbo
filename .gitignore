@@ -17,6 +17,13 @@ env/
 .env
 .env.*
 !.env.example
+config.toml
+
+# Job queue
+*.db
+*.db-wal
+*.db-shm
+*.log
 
 # Test and type-check caches
 .pytest_cache/

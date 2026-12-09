@@ -1,0 +1,103 @@
+"""HTTP API. POST a prompt and a return URL, then read the job or wait for the webhook."""
+
+from __future__ import annotations
+
+import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
+
+import httpx
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from claude_turbo.config import ReturnUrlError, Settings, check_return_url
+from claude_turbo.drivers.base import Driver
+from claude_turbo.store import IdempotencyConflict, Store
+from claude_turbo.worker import Worker
+
+
+class CreateJobBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prompt: str
+    return_url: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+def create_app(
+    settings: Settings,
+    store: Store,
+    driver: Driver,
+    *,
+    http_client: httpx.Client | None = None,
+    start_worker: bool = True,
+) -> FastAPI:
+    worker = Worker(store, driver, settings, client=http_client)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        print(
+            f"claude-turbo listening on http://{settings.host}:{settings.port} "
+            f"(driver={settings.driver})",
+            flush=True,
+        )
+        if not settings.allowlist:
+            print(
+                "warning: return URL allowlist is empty; any http or https URL is accepted",
+                flush=True,
+            )
+        if start_worker:
+            worker.start()
+        yield
+        if start_worker:
+            worker.stop()
+
+    app = FastAPI(title="claude-turbo", version="0.1.0", lifespan=lifespan)
+    app.state.worker = worker
+    app.state.settings = settings
+
+    def authorized(authorization: Annotated[str | None, Header()] = None) -> None:
+        expected = f"Bearer {settings.api_token}"
+        if authorization is None or not secrets.compare_digest(authorization, expected):
+            raise HTTPException(status_code=401, detail="invalid token")
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok", "driver": settings.driver}
+
+    @app.post("/v1/jobs", status_code=202)
+    def create_job(
+        body: CreateJobBody,
+        _: None = Depends(authorized),
+        idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    ) -> dict[str, str]:
+        prompt = body.prompt.strip()
+        if not prompt:
+            raise HTTPException(status_code=422, detail="prompt is empty")
+        try:
+            check_return_url(body.return_url, settings.allowlist)
+        except ReturnUrlError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        key = idempotency_key.strip() if idempotency_key else None
+        try:
+            job = store.create_job(
+                prompt=prompt,
+                return_url=body.return_url.strip(),
+                metadata=body.metadata,
+                idempotency_key=key or None,
+            )
+        except IdempotencyConflict as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="idempotency key already used with a different request",
+            ) from exc
+        return {"id": job.id, "status": job.status}
+
+    @app.get("/v1/jobs/{job_id}")
+    def read_job(job_id: str, _: None = Depends(authorized)) -> dict:
+        job = store.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="job not found")
+        return job.as_dict()
+
+    return app

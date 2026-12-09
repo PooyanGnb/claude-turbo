@@ -1,0 +1,125 @@
+"""Drive the open Claude Desktop window with Windows UI Automation.
+
+Selectors and the reply heuristic are the part to correct on the laptop.
+See docs/questions.md, question 12. This module imports pywinauto only when
+a method runs on Windows.
+"""
+
+from __future__ import annotations
+
+import sys
+import time
+
+from claude_turbo.drivers.base import Driver, DriverError
+
+WINDOW_TITLE_RE = ".*Claude.*"
+
+
+def next_stable_count(before: str, previous: str, current: str, stable_count: int) -> int:
+    """Count consecutive reads that differ from the pre-submit text and match each other."""
+    if current.strip() and current != before and current == previous:
+        return stable_count + 1
+    return 0
+
+
+class WindowsDriver(Driver):
+    def __init__(self, poll_seconds: float = 1.0, stable_polls: int = 2) -> None:
+        self.poll_seconds = poll_seconds
+        self.stable_polls = stable_polls
+        self._before = ""
+
+    def submit(self, prompt: str) -> None:
+        self._require_windows()
+        window = self._window()
+        self._before = self._read(window)
+        self._focus_composer(window)
+        _set_clipboard(prompt)
+        try:
+            window.type_keys("^a", set_foreground=True)
+            window.type_keys("^v", set_foreground=True)
+            window.type_keys("{ENTER}", set_foreground=True)
+        except Exception as exc:
+            raise DriverError(f"could not paste the prompt into Claude Desktop: {exc}") from exc
+
+    def wait_for_reply(self, timeout: float) -> str:
+        self._require_windows()
+        deadline = time.monotonic() + timeout
+        previous = self._before
+        stable = 0
+        while time.monotonic() < deadline:
+            remaining = deadline - time.monotonic()
+            time.sleep(min(self.poll_seconds, remaining))
+            current = self._read(self._window())
+            stable = next_stable_count(self._before, previous, current, stable)
+            previous = current
+            if stable >= self.stable_polls:
+                return current
+        raise DriverError("timed out waiting for Claude reply; the window text did not change")
+
+    def _require_windows(self) -> None:
+        if sys.platform != "win32":
+            raise DriverError("windows driver only runs on Windows")
+
+    def _window(self):
+        try:
+            from pywinauto import Desktop
+        except ImportError as exc:
+            raise DriverError(
+                'pywinauto is not installed. On the laptop run: pip install -e ".[windows]"'
+            ) from exc
+        try:
+            window = Desktop(backend="uia").window(title_re=WINDOW_TITLE_RE)
+            window.wait("exists ready", timeout=5)
+        except Exception as exc:
+            raise DriverError("Claude Desktop window not found") from exc
+        return window
+
+    def _focus_composer(self, window) -> None:
+        window.set_focus()
+        for control_type in ("Edit", "Document"):
+            matches = window.descendants(control_type=control_type)
+            if matches:
+                target = matches[-1]
+                target.set_focus()
+                target.click_input()
+                return
+        window.click_input()
+
+    def _read(self, window) -> str:
+        try:
+            parts = []
+            for element in window.descendants(control_type="Text"):
+                text = element.window_text()
+                if text:
+                    parts.append(text)
+            return "\n".join(parts)
+        except Exception as exc:
+            raise DriverError(f"could not read Claude Desktop: {exc}") from exc
+
+
+def _set_clipboard(text: str) -> None:
+    import ctypes
+
+    CF_UNICODETEXT = 13
+    GMEM_MOVEABLE = 0x0002
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    if not user32.OpenClipboard(None):
+        raise DriverError("could not open the clipboard")
+    try:
+        user32.EmptyClipboard()
+        data = ctypes.create_unicode_buffer(text)
+        handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, ctypes.sizeof(data))
+        if not handle:
+            raise DriverError("could not allocate clipboard memory")
+        locked = kernel32.GlobalLock(handle)
+        if not locked:
+            kernel32.GlobalFree(handle)
+            raise DriverError("could not lock clipboard memory")
+        ctypes.memmove(locked, ctypes.addressof(data), ctypes.sizeof(data))
+        kernel32.GlobalUnlock(handle)
+        if not user32.SetClipboardData(CF_UNICODETEXT, handle):
+            kernel32.GlobalFree(handle)
+            raise DriverError("could not set the clipboard")
+    finally:
+        user32.CloseClipboard()

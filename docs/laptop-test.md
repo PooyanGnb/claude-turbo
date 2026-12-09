@@ -194,7 +194,7 @@ Read `error` from `GET /v1/jobs/JOB_ID`. Keep the server window text too.
 | `could not start a new Claude chat` | Send `chat` as `continue`, or tell us the real label of the new-chat button. |
 | `timed out waiting for Claude reply; the window text did not change` | The paste may have worked, but Windows could not read the message text. Question 12 is "no". This is the known Electron risk. Stop here and report it. |
 | `could not paste the prompt into Claude Desktop` | The window was found and the keystrokes failed. Report the rest of the error. |
-| `pywinauto is not installed` | The activate step was skipped, or install was `pip install -e .` without `".[windows]"`. |
+| `pywinauto could not load` or `DLL load failed while importing win32ui` | The package is installed, but its DLLs are hidden inside the virtualenv. From the project folder run `copy .venv\Lib\site-packages\pywin32_system32\*.dll .venv\Scripts\` and start the server again. |
 | status stays `running` until 12 minutes, screen shows an approval popup | Approve the app Claude asked for, then send a new job. |
 
 Do not start phase 3 (start at logon) until phase 1 has passed.

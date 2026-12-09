@@ -7,13 +7,38 @@ a method runs on Windows.
 
 from __future__ import annotations
 
+import os
 import sys
 import time
+from pathlib import Path
 
 from claude_turbo.drivers.base import Driver, DriverError
 
 WINDOW_TITLE_RE = ".*Claude.*"
 NEW_CHAT_TITLES = ("New chat", "New task")
+
+
+def _import_desktop():
+    """Import pywinauto after pointing Windows at the virtualenv's pywin32 DLLs."""
+    site = Path(sys.prefix) / "Lib" / "site-packages"
+    for folder in (site / "pywin32_system32", site / "win32"):
+        if not folder.is_dir():
+            continue
+        try:
+            os.add_dll_directory(str(folder))
+        except (AttributeError, OSError, FileNotFoundError):
+            pass
+        os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+    try:
+        from pywinauto import Desktop
+    except ImportError as exc:
+        raise DriverError(
+            "pywinauto could not load its Windows libraries. "
+            "Copy .venv\\Lib\\site-packages\\pywin32_system32\\*.dll "
+            "to .venv\\Scripts\\ and start the server again. "
+            f"Detail: {exc}"
+        ) from exc
+    return Desktop
 
 
 def next_stable_count(before: str, previous: str, current: str, stable_count: int) -> int:
@@ -67,12 +92,7 @@ class WindowsDriver(Driver):
             raise DriverError("windows driver only runs on Windows")
 
     def _window(self):
-        try:
-            from pywinauto import Desktop
-        except ImportError as exc:
-            raise DriverError(
-                'pywinauto is not installed. On the laptop run: pip install -e ".[windows]"'
-            ) from exc
+        Desktop = _import_desktop()
         try:
             window = Desktop(backend="uia").window(title_re=WINDOW_TITLE_RE)
             window.wait("exists ready", timeout=5)

@@ -10,10 +10,12 @@ class FakeDriver(Driver):
 
     def __init__(self) -> None:
         self.prompts: list[str] = []
+        self.chats: list[str] = []
         self._pending: str | None = None
 
-    def submit(self, prompt: str) -> None:
+    def submit(self, prompt: str, *, chat: str = "new") -> None:
         self.prompts.append(prompt)
+        self.chats.append(chat)
         self._pending = prompt
 
     def wait_for_reply(self, timeout: float) -> str:

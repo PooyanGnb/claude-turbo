@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -21,6 +21,7 @@ class CreateJobBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     prompt: str
     return_url: str
+    chat: Literal["new", "continue"] = "new"
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -85,13 +86,14 @@ def create_app(
                 return_url=body.return_url.strip(),
                 metadata=body.metadata,
                 idempotency_key=key or None,
+                chat=body.chat,
             )
         except IdempotencyConflict as exc:
             raise HTTPException(
                 status_code=409,
                 detail="idempotency key already used with a different request",
             ) from exc
-        return {"id": job.id, "status": job.status}
+        return {"id": job.id, "status": job.status, "chat": job.chat}
 
     @app.get("/v1/jobs/{job_id}")
     def read_job(job_id: str, _: None = Depends(authorized)) -> dict:

@@ -62,9 +62,13 @@ class Worker:
         if self.settings.log_prompts:
             log.info("running %s prompt=%s", job.id, job.prompt)
         else:
-            log.info("running %s", job.id)
+            log.info("running %s chat=%s", job.id, job.chat)
         try:
-            result = self.driver.run(job.prompt, timeout=self.settings.job_timeout_seconds)
+            result = self.driver.run(
+                job.prompt,
+                timeout=self.settings.job_timeout_seconds,
+                chat=job.chat,
+            )
         except DriverError as exc:
             self.store.finish(job.id, status="failed", error=str(exc))
         except Exception as exc:

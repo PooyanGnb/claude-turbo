@@ -64,6 +64,7 @@ def test_create_and_read_job(stack) -> None:
     assert done.json()["status"] == "succeeded"
     assert done.json()["result"] == "fake-driver: hello"
     assert done.json()["metadata"] == {"source": "onboard"}
+    assert done.json()["chat"] == "new"
 
 
 def test_auth_and_validation(stack) -> None:
@@ -122,6 +123,29 @@ def test_allowlist_rejects_other_hosts(tmp_path) -> None:
         )
         assert accepted.status_code == 202
     store.close()
+
+
+def test_continue_chat(stack) -> None:
+    client, app, _ = stack
+    created = client.post(
+        "/v1/jobs",
+        headers={"Authorization": "Bearer test-token"},
+        json={
+            "prompt": "keep going",
+            "return_url": "https://example.test/hook",
+            "chat": "continue",
+        },
+    )
+    assert created.status_code == 202
+    assert created.json()["chat"] == "continue"
+    assert app.state.worker.step() is True
+    assert app.state.worker.driver.chats == ["continue"]
+    rejected = client.post(
+        "/v1/jobs",
+        headers={"Authorization": "Bearer test-token"},
+        json={"prompt": "x", "return_url": "https://example.test/hook", "chat": "other"},
+    )
+    assert rejected.status_code == 422
 
 
 def test_idempotency_key(stack) -> None:

@@ -8,12 +8,12 @@ class DriverError(Exception):
 
 
 class Driver:
-    def submit(self, prompt: str) -> None:
+    def submit(self, prompt: str, *, chat: str = "new") -> None:
         raise NotImplementedError
 
     def wait_for_reply(self, timeout: float) -> str:
         raise NotImplementedError
 
-    def run(self, prompt: str, timeout: float) -> str:
-        self.submit(prompt)
+    def run(self, prompt: str, timeout: float, *, chat: str = "new") -> str:
+        self.submit(prompt, chat=chat)
         return self.wait_for_reply(timeout)

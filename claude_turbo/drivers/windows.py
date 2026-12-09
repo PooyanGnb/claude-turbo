@@ -13,6 +13,7 @@ import time
 from claude_turbo.drivers.base import Driver, DriverError
 
 WINDOW_TITLE_RE = ".*Claude.*"
+NEW_CHAT_TITLES = ("New chat", "New task")
 
 
 def next_stable_count(before: str, previous: str, current: str, stable_count: int) -> int:
@@ -28,9 +29,14 @@ class WindowsDriver(Driver):
         self.stable_polls = stable_polls
         self._before = ""
 
-    def submit(self, prompt: str) -> None:
+    def submit(self, prompt: str, *, chat: str = "new") -> None:
         self._require_windows()
         window = self._window()
+        if chat == "new":
+            self._start_new_chat(window)
+            window = self._window()
+        elif chat != "continue":
+            raise DriverError("chat must be 'new' or 'continue'")
         self._before = self._read(window)
         self._focus_composer(window)
         _set_clipboard(prompt)
@@ -73,6 +79,17 @@ class WindowsDriver(Driver):
         except Exception as exc:
             raise DriverError("Claude Desktop window not found") from exc
         return window
+
+    def _start_new_chat(self, window) -> None:
+        for title in NEW_CHAT_TITLES:
+            try:
+                button = window.child_window(title=title, control_type="Button")
+                if button.exists(timeout=1):
+                    button.click_input()
+                    return
+            except Exception:
+                continue
+        raise DriverError("could not start a new Claude chat")
 
     def _focus_composer(self, window) -> None:
         window.set_focus()

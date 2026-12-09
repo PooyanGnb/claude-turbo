@@ -10,6 +10,11 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 
+CHAT_NEW = "new"
+CHAT_CONTINUE = "continue"
+CHATS = {CHAT_NEW, CHAT_CONTINUE}
+
+
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -25,6 +30,7 @@ class Job:
     prompt: str
     return_url: str
     metadata: dict
+    chat: str
     result: str | None
     error: str | None
     idempotency_key: str | None
@@ -40,6 +46,7 @@ class Job:
             "status": self.status,
             "result": self.result,
             "error": self.error,
+            "chat": self.chat,
             "metadata": self.metadata,
             "created_at": self.created_at,
             "finished_at": self.finished_at,
@@ -67,12 +74,15 @@ class Store:
         return_url: str,
         metadata: dict,
         idempotency_key: str | None,
+        chat: str = CHAT_NEW,
     ) -> Job:
+        if chat not in CHATS:
+            raise ValueError(f"chat must be {CHAT_NEW!r} or {CHAT_CONTINUE!r}")
         with self._lock:
             if idempotency_key:
                 existing = self._find_key(idempotency_key)
                 if existing is not None:
-                    self._require_same(existing, prompt, return_url, metadata)
+                    self._require_same(existing, prompt, return_url, metadata, chat)
                     return existing
             job = Job(
                 id="job_" + uuid4().hex,
@@ -80,6 +90,7 @@ class Store:
                 prompt=prompt,
                 return_url=return_url,
                 metadata=metadata,
+                chat=chat,
                 result=None,
                 error=None,
                 idempotency_key=idempotency_key,
@@ -95,7 +106,7 @@ class Store:
                 existing = self._find_key(idempotency_key or "")
                 if existing is None:
                     raise
-                self._require_same(existing, prompt, return_url, metadata)
+                self._require_same(existing, prompt, return_url, metadata, chat)
                 return existing
             return job
 
@@ -193,10 +204,14 @@ class Store:
                 webhook_error TEXT,
                 created_at TEXT NOT NULL,
                 started_at TEXT,
-                finished_at TEXT
+                finished_at TEXT,
+                chat TEXT NOT NULL DEFAULT 'new'
             )
             """
         )
+        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
+        if "chat" not in columns:
+            self._conn.execute("ALTER TABLE jobs ADD COLUMN chat TEXT NOT NULL DEFAULT 'new'")
         self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs (status, created_at)"
         )
@@ -207,8 +222,8 @@ class Store:
             INSERT INTO jobs (
                 id, status, prompt, return_url, metadata_json, result, error,
                 idempotency_key, webhook_attempts, webhook_error,
-                created_at, started_at, finished_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                created_at, started_at, finished_at, chat
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 job.id,
@@ -224,6 +239,7 @@ class Store:
                 job.created_at,
                 job.started_at,
                 job.finished_at,
+                job.chat,
             ),
         )
 
@@ -242,11 +258,19 @@ class Store:
             return None
         return self._row(row)
 
-    def _require_same(self, existing: Job, prompt: str, return_url: str, metadata: dict) -> None:
+    def _require_same(
+        self,
+        existing: Job,
+        prompt: str,
+        return_url: str,
+        metadata: dict,
+        chat: str,
+    ) -> None:
         if (
             existing.prompt != prompt
             or existing.return_url != return_url
             or existing.metadata != metadata
+            or existing.chat != chat
         ):
             raise IdempotencyConflict()
 
@@ -265,4 +289,5 @@ class Store:
             created_at=row["created_at"],
             started_at=row["started_at"],
             finished_at=row["finished_at"],
+            chat=row["chat"],
         )

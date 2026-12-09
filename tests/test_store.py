@@ -44,4 +44,12 @@ def test_idempotency_replays_the_same_body(tmp_path) -> None:
             metadata={"source": "onboard"},
             idempotency_key="abc",
         )
+    with pytest.raises(IdempotencyConflict):
+        store.create_job(
+            prompt="hello",
+            return_url="https://example.test/hook",
+            metadata={"source": "onboard"},
+            idempotency_key="abc",
+            chat="continue",
+        )
     store.close()

@@ -98,7 +98,7 @@ The API does not care which driver is active. Both implement the same two operat
 1. Caller sends `POST /v1/jobs` with a bearer token.
 2. The app checks the token, the prompt, and the return URL. An empty allowlist accepts any `http` or `https` URL. A non-empty allowlist must include that host.
 3. It stores a row with status `queued` and returns `202`.
-4. The worker sets status `running`, calls the driver, and waits.
+4. The worker sets status `running`, calls the driver, and waits. `chat` is `new` or `continue`. `new` starts a new Claude chat first. `continue` pastes into the chat already on screen. There is one window, so `continue` follows whatever chat is open, which is the previous job's chat when jobs run one after another.
 5. On success it stores the text and sets `succeeded`. On timeout or a driver error it sets `failed` and stores the reason.
 6. It POSTs the outcome to `return_url`. Delivery failure does not change the job result. The attempt count and last error are stored, and the client retries with backoff.
 7. `GET /v1/jobs/{id}` always returns the stored job, so a caller can recover if the webhook was missed.
@@ -117,18 +117,20 @@ Suggested timeout for a job is 12 minutes, configurable. A job that is still `ru
 {
   "prompt": "Open the roster page and list who is out today.",
   "return_url": "https://onboard.example/hooks/claude",
+  "chat": "new",
   "metadata": { "source": "onboard", "request_id": "abc" }
 }
 ```
 
-`metadata` is optional and is copied into the webhook unchanged.
+`metadata` is optional and is copied into the webhook unchanged. `chat` is optional and defaults to `new`. The other value is `continue`.
 
 `202 Accepted`
 
 ```json
 {
   "id": "job_01h...",
-  "status": "queued"
+  "status": "queued",
+  "chat": "new"
 }
 ```
 
@@ -146,6 +148,7 @@ An optional `Idempotency-Key` header returns the original job if the same key is
   "status": "succeeded",
   "result": "Three people are out today: ...",
   "error": null,
+  "chat": "new",
   "metadata": { "source": "onboard", "request_id": "abc" },
   "created_at": "2026-12-09T00:00:00Z",
   "finished_at": "2026-12-09T00:02:10Z"

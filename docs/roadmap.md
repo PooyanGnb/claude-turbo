@@ -38,7 +38,7 @@ In the repo now, and covered by tests with the fake driver. On the laptop, copy 
 - SQLite queue, one worker, and a running job is failed after a restart.
 - Webhook POST with retries.
 - `GET /v1/jobs/{id}` for when the webhook is missed.
-- Reuse the open Claude composer until question 5 is answered.
+- Each job sends `chat` as `new` or `continue`. `new` is the default.
 
 ## Phase 3 — Stay running
 

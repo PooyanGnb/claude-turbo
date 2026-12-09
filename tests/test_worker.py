@@ -62,6 +62,7 @@ def test_step_delivers_the_fake_reply(tmp_path) -> None:
     assert bodies[0]["id"] == job.id
     assert "prompt" not in bodies[0]
     assert driver.prompts == ["hello"]
+    assert driver.chats == ["new"]
     store.close()
 
 
@@ -69,8 +70,8 @@ def test_driver_error_fails_the_job(tmp_path) -> None:
     store = Store(str(tmp_path / "jobs.db"))
 
     class Broken(FakeDriver):
-        def run(self, prompt: str, timeout: float) -> str:
-            del prompt, timeout
+        def run(self, prompt: str, timeout: float, *, chat: str = "new") -> str:
+            del prompt, timeout, chat
             raise DriverError("Claude Desktop window not found")
 
     worker = Worker(store, Broken(), settings(tmp_path), client=ok_client())
@@ -98,10 +99,10 @@ def test_one_job_runs_at_a_time(tmp_path) -> None:
             self.entered = threading.Event()
             self.release = threading.Event()
 
-        def run(self, prompt: str, timeout: float) -> str:
+        def run(self, prompt: str, timeout: float, *, chat: str = "new") -> str:
             self.entered.set()
             assert self.release.wait(timeout=2)
-            return super().run(prompt, timeout)
+            return super().run(prompt, timeout, chat=chat)
 
     driver = Gate()
     worker = Worker(store, driver, settings(tmp_path), client=ok_client())

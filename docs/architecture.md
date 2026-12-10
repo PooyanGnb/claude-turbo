@@ -107,7 +107,7 @@ Suggested timeout for a job is 12 minutes, configurable. A job that is still `ru
 
 ## API
 
-`Authorization: Bearer <token>` on every call except `GET /health`. The token lives in a local config file that is not committed.
+`Authorization: Bearer <token>` on every request. A missing or wrong token is `401`, including `/health` and any unknown path. The interactive docs and OpenAPI schema are not served. The token lives in a local config file that is not committed.
 
 ### Create a job
 
@@ -159,7 +159,7 @@ An optional `Idempotency-Key` header returns the original job if the same key is
 
 ### Health
 
-`GET /health` needs no token. It returns `{"status": "ok", "driver": "fake"}` so you can check that the port is open. `driver` is the resolved driver name.
+`GET /health` uses the same bearer token. It returns `{"status": "ok", "driver": "fake"}` so you can check that the port is open. `driver` is the resolved driver name.
 
 ### Webhook
 

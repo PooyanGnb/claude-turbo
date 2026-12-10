@@ -58,7 +58,7 @@ Set `api_token` in `config.toml`. The example value `change-me` is rejected. The
 python -m claude_turbo
 ```
 
-The process binds `0.0.0.0:8787` unless `config.toml` says otherwise. That is what opens the port. On Windows, the first launch may ask to allow Python through the firewall. `GET /health` checks that the port is open and needs no token.
+The process binds `0.0.0.0:8787` unless `config.toml` says otherwise. That is what opens the port. On Windows, the first launch may ask to allow Python through the firewall. Every request needs `Authorization: Bearer`, including `GET /health`.
 
 Off Windows, `driver = "auto"` uses the fake driver. A job still goes through the queue and the webhook, and the reply is `fake-driver:` plus the prompt. On the laptop, activate the virtualenv with `.venv\Scripts\activate` and install the Windows extra:
 

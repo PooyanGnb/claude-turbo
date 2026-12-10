@@ -9,7 +9,9 @@ from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.requests import Request
 
 from claude_turbo.config import ReturnUrlError, Settings, check_return_url
 from claude_turbo.drivers.base import Driver
@@ -53,17 +55,37 @@ def create_app(
         if start_worker:
             worker.stop()
 
-    app = FastAPI(title="claude-turbo", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="claude-turbo",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     app.state.worker = worker
     app.state.settings = settings
 
-    def authorized(authorization: Annotated[str | None, Header()] = None) -> None:
+    def token_ok(authorization: str | None) -> bool:
+        if not authorization:
+            return False
         expected = f"Bearer {settings.api_token}"
-        if authorization is None or not secrets.compare_digest(authorization, expected):
+        if len(authorization) != len(expected):
+            return False
+        return secrets.compare_digest(authorization, expected)
+
+    def authorized(authorization: Annotated[str | None, Header()] = None) -> None:
+        if not token_ok(authorization):
             raise HTTPException(status_code=401, detail="invalid token")
 
+    @app.middleware("http")
+    async def require_token(request: Request, call_next):
+        if not token_ok(request.headers.get("authorization")):
+            return JSONResponse(status_code=401, content={"detail": "invalid token"})
+        return await call_next(request)
+
     @app.get("/health")
-    def health() -> dict[str, str]:
+    def health(_: None = Depends(authorized)) -> dict[str, str]:
         return {"status": "ok", "driver": settings.driver}
 
     @app.post("/v1/jobs", status_code=202)

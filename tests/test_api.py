@@ -30,11 +30,16 @@ def stack(tmp_path):
     store.close()
 
 
-def test_health_needs_no_token(stack) -> None:
+def test_every_request_needs_a_token(stack) -> None:
     client, _, _ = stack
-    response = client.get("/health")
-    assert response.status_code == 200
-    assert response.json() == {"status": "ok", "driver": "fake"}
+    for path in ("/health", "/v1/jobs", "/docs", "/openapi.json", "/no-such"):
+        assert client.get(path).status_code == 401
+    wrong = client.get("/health", headers={"Authorization": "Bearer wrong"})
+    assert wrong.status_code == 401
+    health = client.get("/health", headers={"Authorization": "Bearer test-token"})
+    assert health.status_code == 200
+    assert health.json() == {"status": "ok", "driver": "fake"}
+    assert client.get("/docs", headers={"Authorization": "Bearer test-token"}).status_code == 404
 
 
 def test_create_and_read_job(stack) -> None:

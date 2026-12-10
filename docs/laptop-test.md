@@ -95,10 +95,11 @@ Leave this window running.
 Open a second PowerShell window:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8787/health
+$token = "THE_TOKEN_FROM_config.toml"
+Invoke-RestMethod http://127.0.0.1:8787/health -Headers @{ Authorization = "Bearer $token" }
 ```
 
-Pass: `status` is `ok` and `driver` is `windows`.
+Pass: `status` is `ok` and `driver` is `windows`. The same call with no `Authorization` header is rejected with `401`.
 
 ### 2. One prompt, current chat
 
@@ -160,10 +161,10 @@ Pass: `status` is `succeeded` and `result` describes the Chrome page.
 From the VPS, or any network that is not the office Wi-Fi:
 
 ```bash
-curl http://PUBLIC_IP:8787/health
+curl -H "Authorization: Bearer THE_TOKEN" http://PUBLIC_IP:8787/health
 ```
 
-`PUBLIC_IP` is the ISP address. Pass: the same health JSON. If this fails while step 1 worked, the app is fine and the router forward or the Windows firewall is not.
+`PUBLIC_IP` is the ISP address. Pass: the same health JSON. A curl with no `Authorization` header is `401`. If the token call fails while step 1 worked, the app is fine and the router forward or the Windows firewall is not.
 
 ## Write these answers down
 
@@ -297,10 +298,10 @@ Pass for the task itself: `LogonType` is `Interactive`.
 Wait a few seconds, then from the second window:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8787/health
+Invoke-RestMethod http://127.0.0.1:8787/health -Headers @{ Authorization = "Bearer $token" }
 ```
 
-Pass: `status` is `ok` and `driver` is `windows`. You did not run `python -m claude_turbo` yourself. A console window may appear. If it does not, the health check and `claude-turbo.log` are the proof.
+Pass: `status` is `ok` and `driver` is `windows`. You did not run `python -m claude_turbo` yourself. A console window may appear. If it does not, the health check and `claude-turbo.log` are the proof. The same call with no `Authorization` header is `401`.
 
 In that same second window, try to start another copy:
 
@@ -317,7 +318,8 @@ Post one more `continue` job: `Reply with exactly the word awake and nothing els
 Restart the laptop and log on. Do not start Python. Reconnect AnyDesk after the desktop is up. A sign-out drops the AnyDesk session. That is expected.
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8787/health
+$token = "THE_TOKEN_FROM_config.toml"
+Invoke-RestMethod http://127.0.0.1:8787/health -Headers @{ Authorization = "Bearer $token" }
 Get-ScheduledTaskInfo -TaskName claude-turbo | Select-Object LastTaskResult
 ```
 
@@ -332,4 +334,4 @@ Phase 3 is passed when:
 - A closed Claude Desktop was opened by a job, and that job's `result` is Claude's reply.
 - The log line has the job id, `status=succeeded`, and `duration=`, and it does not contain the prompt.
 - A job that was `running` when the server stopped is `failed` with `worker restarted while job was running`.
-- After a reboot and logon, `GET /health` works before anyone starts Python.
+- After a reboot and logon, `GET /health` with the bearer token works before anyone starts Python. A call with no token is `401`.

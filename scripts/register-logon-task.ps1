@@ -23,7 +23,15 @@ $User = "$env:USERDOMAIN\$env:USERNAME"
 $Action = New-ScheduledTaskAction -Execute $Python -Argument "-m claude_turbo" -WorkingDirectory $ProjectDir
 $Trigger = New-ScheduledTaskTrigger -AtLogOn -User $User
 $Principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited
-$Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+# ExecutionTimeLimit zero means the process is not stopped after three days.
+# A non-zero exit is started again. Closing the window on purpose is a clean exit.
+$Settings = New-ScheduledTaskSettingsSet `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
+    -ExecutionTimeLimit ([TimeSpan]::Zero) `
+    -RestartCount 999 `
+    -RestartInterval (New-TimeSpan -Minutes 1)
 
 Register-ScheduledTask -TaskName "claude-turbo" -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
 

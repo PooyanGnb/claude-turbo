@@ -16,7 +16,7 @@ if (-not $ProjectDir) {
 
 $Python = Join-Path $ProjectDir ".venv\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $Python)) {
-    Write-Error "Python was not found at $Python. From the project folder, create the virtualenv and run: pip install -e `".[windows]`"
+    Write-Error "Python was not found at $Python. From the project folder, create the virtualenv and run: pip install -e '.[windows]'"
 }
 
 $User = "$env:USERDOMAIN\$env:USERNAME"

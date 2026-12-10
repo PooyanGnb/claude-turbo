@@ -29,7 +29,7 @@ caller                    this laptop                         caller
 | Jobs | SQLite queue, one job at a time |
 | Desktop driver | Windows UI Automation first (`pywinauto`), Node inspector only if that cannot read the reply |
 | Callbacks | `httpx`, with retries |
-| How it stays running | Tray-less console process, started at user logon |
+| How it stays running | Logon task. A watcher starts the server again after any exit while that user stays logged on |
 
 Why these, and the limits of driving Claude Desktop, are in [docs/architecture.md](docs/architecture.md). The build order is in [docs/roadmap.md](docs/roadmap.md). Facts we do not know yet, and the default the code uses for each one, are in [docs/questions.md](docs/questions.md).
 

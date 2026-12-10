@@ -321,9 +321,9 @@ Invoke-RestMethod http://127.0.0.1:8787/health
 Get-ScheduledTaskInfo -TaskName claude-turbo | Select-Object LastTaskResult
 ```
 
-Pass: health is `ok` with `driver` `windows`, and `LastTaskResult` is `0`. You did not start the server by hand.
+Pass: health is `ok` with `driver` `windows`. You did not start the server by hand. The task window shows `starting claude-turbo`. `LastTaskResult` may be `267009` while that window is still running. That value means the task has not exited.
 
-If health fails, read the task result and `claude-turbo.log`. `LastTaskResult` other than `0` means the task did not stay up. The usual cause is the manual server was still running at logon, or `.venv\Scripts\python.exe` is missing.
+If health fails, read `claude-turbo.log`. The usual cause is the manual server was still running at logon, or `.venv\Scripts\python.exe` is missing.
 
 ## Phase 3 pass
 

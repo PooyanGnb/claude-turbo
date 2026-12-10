@@ -19,7 +19,7 @@ These shape every later choice.
 
 **No public "send this prompt" API.** Claude Desktop does not offer a supported local endpoint for submitting a chat. The app has to drive the window. A Claude Desktop update can break the driver. The driver stays behind one interface so a break is a driver fix, not an API change.
 
-**Interactive session only.** UI automation runs in the logged-in user session. Session 0 (a Windows service) cannot focus Claude's window or send keys. Start the app at logon with Task Scheduler. The screen stays on, the session stays unlocked, and a dedicated office user owns the laptop.
+**Interactive session only.** UI automation runs in the logged-in user session. Session 0 (a Windows service) cannot focus Claude's window or send keys. Task Scheduler starts a watcher at logon. The watcher starts the server again after any exit, for as long as that user stays logged on. The screen stays on, the session stays unlocked, and a dedicated office user owns the laptop.
 
 **One job at a time.** One desktop, one Claude window, one keyboard. A second prompt would fight the first for the input box. Extra callers wait in a queue. Parallel work means another laptop, not another thread.
 

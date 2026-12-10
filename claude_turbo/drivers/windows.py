@@ -20,7 +20,6 @@ from claude_turbo.drivers.base import Driver, DriverError
 from claude_turbo.drivers.launch import START_TIMEOUT_SECONDS, open_claude, resolve_claude_exe
 
 WINDOW_TITLE_RE = ".*Claude.*"
-NEW_CHAT_TITLES = ("New chat", "New task")
 COMPOSER_TYPES = ("Edit", "Document")
 
 
@@ -45,6 +44,35 @@ def _import_desktop():
             f"Detail: {exc}"
         ) from exc
     return Desktop
+
+
+def _name_is_new_chat(name: str) -> bool:
+    cleaned = " ".join(name.replace("+", " ").split()).casefold()
+    return cleaned in {"new chat", "new task"}
+
+
+def _find_new_chat(window, limit: int = 500):
+    """Breadth-first search so a deep Electron tree cannot stall the job."""
+    queue = [window]
+    seen = 0
+    while queue and seen < limit:
+        current = queue.pop(0)
+        try:
+            children = current.children()
+        except Exception:
+            continue
+        for child in children:
+            seen += 1
+            queue.append(child)
+            try:
+                name = child.window_text() or ""
+            except Exception:
+                continue
+            if _name_is_new_chat(name):
+                return child
+            if seen >= limit:
+                break
+    return None
 
 
 def next_stable_count(before: str, previous: str, current: str, stable_count: int) -> int:
@@ -159,15 +187,11 @@ class WindowsDriver(Driver):
             raise DriverError(f"could not start Claude Desktop: {exc}") from exc
 
     def _start_new_chat(self, window) -> None:
-        for title in NEW_CHAT_TITLES:
-            try:
-                button = window.child_window(title=title, control_type="Button")
-                if button.exists(timeout=1):
-                    button.click_input()
-                    return
-            except Exception:
-                continue
-        raise DriverError("could not start a new Claude chat")
+        target = _find_new_chat(window)
+        if target is None:
+            raise DriverError("could not start a new Claude chat")
+        target.click_input()
+        time.sleep(0.4)
 
     def _focus_composer(self, window) -> None:
         window.set_focus()

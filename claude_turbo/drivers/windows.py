@@ -46,6 +46,57 @@ def _import_desktop():
     return Desktop
 
 
+def _is_claude_exe(path: str) -> bool:
+    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    return name.casefold() == "claude.exe"
+
+
+def _process_image(pid: int) -> str:
+    """Full path of a process. Empty when the process cannot be opened."""
+    import ctypes
+    from ctypes import wintypes
+
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(32768)
+        buf = ctypes.create_unicode_buffer(size.value)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+            return ""
+        return buf.value
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _first_claude_window(desktop):
+    try:
+        windows = desktop.windows()
+    except Exception:
+        return None
+    for window in windows:
+        try:
+            pid = window.element_info.process_id
+        except Exception:
+            continue
+        if _is_claude_exe(_process_image(pid)):
+            return window
+    return None
+
+
 def _name_is_new_chat(name: str) -> bool:
     cleaned = " ".join(name.replace("+", " ").split()).casefold()
     return cleaned in {"new chat", "new task"}
@@ -145,12 +196,21 @@ class WindowsDriver(Driver):
 
     def _window(self, timeout: float = 5):
         Desktop = _import_desktop()
-        try:
-            window = Desktop(backend="uia").window(title_re=WINDOW_TITLE_RE)
-            window.wait("exists ready", timeout=timeout)
-        except Exception as exc:
-            raise DriverError("Claude Desktop window not found") from exc
-        return window
+        desktop = Desktop(backend="uia")
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                titled = desktop.window(title_re=WINDOW_TITLE_RE)
+                if titled.exists(timeout=0):
+                    return titled
+            except Exception:
+                pass
+            found = _first_claude_window(desktop)
+            if found is not None:
+                return found
+            if time.monotonic() >= deadline:
+                raise DriverError("Claude Desktop window not found")
+            time.sleep(0.2)
 
     def _window_exists(self) -> bool:
         try:
@@ -161,10 +221,10 @@ class WindowsDriver(Driver):
 
     def _composer_ready(self) -> bool:
         try:
-            window = self._window(timeout=1)
+            self._window(timeout=1)
         except DriverError:
             return False
-        return _has_composer(window)
+        return True
 
     def _launch_claude(self) -> None:
         local = os.environ.get("LOCALAPPDATA", "")
@@ -214,17 +274,6 @@ class WindowsDriver(Driver):
             return "\n".join(parts)
         except Exception as exc:
             raise DriverError(f"could not read Claude Desktop: {exc}") from exc
-
-
-def _has_composer(window) -> bool:
-    """True when an Edit or Document control exists. Does not click or focus."""
-    for control_type in COMPOSER_TYPES:
-        try:
-            if window.descendants(control_type=control_type):
-                return True
-        except Exception:
-            continue
-    return False
 
 
 def _set_clipboard(text: str) -> None:

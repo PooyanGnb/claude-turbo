@@ -190,7 +190,7 @@ Read `error` from `GET /v1/jobs/JOB_ID`. Keep the server window text too.
 
 | `error` | What it means |
 |---|---|
-| `Claude Desktop window not found` | No window titled Claude was there when the prompt was pasted. If Claude was closed, the driver tries to start it first. |
+| `Claude Desktop window not found` | Claude was not open. A chat title such as `Pong test` still counts, because the driver also matches the `claude.exe` process. If Claude was closed, the driver tries to start it first. |
 | `Claude Desktop was not found` | No `app-*` install was found. Set `claude_path` in `config.toml` to `Claude.exe`. |
 | `Claude Desktop did not become ready` | Claude was started, or was already open, and the composer did not appear within 60 seconds. |
 | `could not start a new Claude chat` | Send `chat` as `continue`, or tell us the real label of the new-chat button. |

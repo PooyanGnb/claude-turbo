@@ -4,7 +4,12 @@ import pytest
 
 from claude_turbo.drivers import build_driver
 from claude_turbo.drivers.base import DriverError
-from claude_turbo.drivers.windows import WindowsDriver, _name_is_new_chat, next_stable_count
+from claude_turbo.drivers.windows import (
+    WindowsDriver,
+    _is_claude_exe,
+    _name_is_new_chat,
+    next_stable_count,
+)
 
 
 def test_stable_count_waits_for_unchanged_text() -> None:
@@ -13,6 +18,12 @@ def test_stable_count_waits_for_unchanged_text() -> None:
     assert next_stable_count("old", "old\nreply", "old\nreply", 0) == 1
     assert next_stable_count("old", "old\nreply", "old\nreply", 1) == 2
     assert next_stable_count("old", "old\nreply", "old\nreply more", 1) == 0
+
+
+def test_claude_exe_name() -> None:
+    assert _is_claude_exe(r"C:\Users\rezad\AppData\Local\AnthropicClaude\app-1.0.0\claude.exe")
+    assert _is_claude_exe(r"C:\Program Files\Claude\Claude.exe")
+    assert not _is_claude_exe(r"C:\Windows\System32\notepad.exe")
 
 
 def test_new_chat_label() -> None:

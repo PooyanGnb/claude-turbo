@@ -7,6 +7,8 @@ from claude_turbo.drivers.windows import (
     WindowsDriver,
     _clean_chrome_title,
     _is_chrome_exe,
+    _is_group_delete_prompt,
+    _is_remove_from_group_name,
     _is_tab_close_name,
 )
 
@@ -22,6 +24,15 @@ def test_tab_close_name_accepts_english_and_german() -> None:
     assert _is_tab_close_name("Close Wikipedia")
     assert not _is_tab_close_name("Wikipedia")
     assert not _is_tab_close_name("Beispieldomäne")
+
+
+def test_synced_group_prompt_is_not_treated_as_a_normal_close() -> None:
+    assert _is_group_delete_prompt("Tab schließen und Gruppe löschen?")
+    assert _is_group_delete_prompt("Close tab and delete group?")
+    assert not _is_group_delete_prompt("Wikipedia")
+    assert _is_remove_from_group_name("Aus Gruppe entfernen")
+    assert _is_remove_from_group_name("Remove from group")
+    assert not _is_remove_from_group_name("Gruppe löschen")
 
 
 def test_chrome_title_suffix_is_removed() -> None:

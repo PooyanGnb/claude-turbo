@@ -86,6 +86,17 @@ def _is_tab_close_name(name: str) -> bool:
     return bool(words & {"close", "schließen", "schliessen"})
 
 
+def _is_group_delete_prompt(text: str) -> bool:
+    """Chrome asks this before deleting a synced tab group from every device."""
+    folded = _clean_chrome_title(text).casefold()
+    return "delete group" in folded or "gruppe löschen" in folded or "gruppe loschen" in folded
+
+
+def _is_remove_from_group_name(name: str) -> bool:
+    folded = _clean_chrome_title(name).casefold()
+    return "remove from group" in folded or "aus gruppe entfernen" in folded
+
+
 def _window_title(element) -> str:
     try:
         return element.window_text() or ""
@@ -123,6 +134,64 @@ def _restore_window(window) -> None:
             window.restore()
     except Exception:
         return
+
+
+def _chrome_descendant_titles(window, limit: int = 250) -> list[str]:
+    try:
+        elements = list(window.descendants())[:limit]
+    except Exception:
+        return []
+    return [_window_title(element) for element in elements]
+
+
+def _dismiss_group_delete_dialog(windows) -> None:
+    """Press Escape. Do not click Delete group; that removes it from every signed-in device."""
+    for window in windows:
+        if not any(_is_group_delete_prompt(title) for title in _chrome_descendant_titles(window)):
+            continue
+        try:
+            window.type_keys("{ESC}", set_foreground=True)
+        except Exception:
+            continue
+        time.sleep(0.2)
+        return
+
+
+def _click_menu_item(windows, predicate) -> bool:
+    for window in windows:
+        try:
+            elements = list(window.descendants())[:250]
+        except Exception:
+            continue
+        for element in elements:
+            if not predicate(_window_title(element)):
+                continue
+            try:
+                element.click_input()
+                return True
+            except Exception:
+                continue
+    return False
+
+
+def _release_tab_from_group(window, tab) -> bool:
+    Desktop = _import_desktop()
+    windows = _chrome_windows(Desktop(backend="uia")) or [window]
+    _dismiss_group_delete_dialog(windows)
+    try:
+        tab.right_click_input()
+    except Exception:
+        return False
+    time.sleep(0.3)
+    windows = _chrome_windows(Desktop(backend="uia")) or [window]
+    clicked = _click_menu_item(windows, _is_remove_from_group_name)
+    if not clicked:
+        try:
+            window.type_keys("{ESC}")
+        except Exception:
+            pass
+    time.sleep(0.2)
+    return clicked
 
 
 def _close_one_tab(window, tab) -> bool:
@@ -381,6 +450,19 @@ class WindowsDriver(Driver):
                 if title != target:
                     continue
                 before = titles_now.count(title)
+                if not _close_one_tab(window, tab):
+                    return False
+                time.sleep(0.2)
+                after = sum(
+                    1
+                    for item in _tab_items(window)
+                    if _clean_chrome_title(_window_title(item)) == title
+                )
+                if after < before:
+                    pending[title] -= 1
+                    return True
+                if not _release_tab_from_group(window, tab):
+                    return False
                 if not _close_one_tab(window, tab):
                     return False
                 time.sleep(0.2)

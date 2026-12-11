@@ -18,7 +18,11 @@ import time
 from pathlib import Path
 
 from claude_turbo.drivers.base import Driver, DriverError
-from claude_turbo.drivers.chrome_tabs import ChromeTabSession, apply_chrome_cleanup
+from claude_turbo.drivers.chrome_tabs import (
+    ChromeTabSession,
+    apply_chrome_cleanup,
+    next_close_title,
+)
 from claude_turbo.drivers.launch import (
     NOT_FOUND,
     START_TIMEOUT_SECONDS,
@@ -349,22 +353,47 @@ class WindowsDriver(Driver):
         return titles
 
     def _close_listed_chrome_tabs(self, titles: list[str]) -> int:
+        """Close one tab, then read the strip again. A stale list misses the next tab."""
         from collections import Counter
 
         pending = Counter(titles)
-        Desktop = _import_desktop()
         closed = 0
+        attempts = sum(pending.values()) * 2
+        for _ in range(max(attempts, 1)):
+            if sum(pending.values()) <= 0:
+                break
+            if not self._close_one_pending_tab(pending):
+                break
+            closed += 1
+            time.sleep(0.3)
+        return closed
+
+    def _close_one_pending_tab(self, pending) -> bool:
+        Desktop = _import_desktop()
         for window in _chrome_windows(Desktop(backend="uia")):
             _restore_window(window)
-            for tab in reversed(_tab_items(window)):
-                title = _clean_chrome_title(_window_title(tab))
-                if pending[title] <= 0:
+            tabs = _tab_items(window)
+            titles_now = [_clean_chrome_title(_window_title(tab)) for tab in tabs]
+            target = next_close_title(titles_now, list(pending.elements()))
+            if target is None:
+                continue
+            for tab, title in reversed(list(zip(tabs, titles_now))):
+                if title != target:
                     continue
-                if _close_one_tab(window, tab):
+                before = titles_now.count(title)
+                if not _close_one_tab(window, tab):
+                    return False
+                time.sleep(0.2)
+                after = sum(
+                    1
+                    for item in _tab_items(window)
+                    if _clean_chrome_title(_window_title(item)) == title
+                )
+                if after < before:
                     pending[title] -= 1
-                    closed += 1
-                    time.sleep(0.15)
-        return closed
+                    return True
+                return False
+        return False
 
     def _require_windows(self) -> None:
         if sys.platform != "win32":

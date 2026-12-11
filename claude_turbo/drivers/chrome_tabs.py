@@ -43,6 +43,15 @@ class ChromeTabSession:
         return extras
 
 
+def next_close_title(open_titles: list[str], pending: list[str]) -> str | None:
+    """The newest open tab that is still on the close list."""
+    owed = Counter(pending)
+    for title in reversed(open_titles):
+        if owed[title] > 0:
+            return title
+    return None
+
+
 def apply_chrome_cleanup(
     session: ChromeTabSession,
     chat: str,

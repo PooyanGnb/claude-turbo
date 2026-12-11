@@ -1,4 +1,8 @@
-from claude_turbo.drivers.chrome_tabs import ChromeTabSession, apply_chrome_cleanup
+from claude_turbo.drivers.chrome_tabs import (
+    ChromeTabSession,
+    apply_chrome_cleanup,
+    next_close_title,
+)
 from claude_turbo.drivers.windows import (
     WindowsDriver,
     _clean_chrome_title,
@@ -23,6 +27,13 @@ def test_tab_close_name_accepts_english_and_german() -> None:
 def test_chrome_title_suffix_is_removed() -> None:
     assert _clean_chrome_title("Roster - Google Chrome") == "Roster"
     assert _clean_chrome_title("Roster - Chrome") == "Roster"
+
+
+def test_next_close_picks_the_newest_remaining_tab() -> None:
+    open_tabs = ["Beispieldomäne", "Wikipedia", "Hacker News"]
+    assert next_close_title(open_tabs, ["Wikipedia", "Hacker News"]) == "Hacker News"
+    assert next_close_title(["Beispieldomäne", "Wikipedia"], ["Wikipedia"]) == "Wikipedia"
+    assert next_close_title(["Beispieldomäne"], ["Wikipedia", "Hacker News"]) is None
 
 
 def test_first_job_remembers_open_tabs_and_closes_nothing() -> None:

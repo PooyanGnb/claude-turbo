@@ -176,6 +176,8 @@ Repeat the post with `"chat": "new"` and a prompt such as `Reply with exactly th
 
 Passed on this laptop: `job_2af2e23ac5774f4c99294617d0c5d32f` and `job_6a5adc529a0244989fde3f4d99830581`.
 
+When this server run has already handled a chat, a later `chat` `new` closes the Chrome tabs that chat opened. Tabs that were already open before it stay open. `continue` does not close Chrome tabs. Quit Chrome is not used. The first job of a server run only remembers which tabs were already open.
+
 ### 4. Chrome, only after a text reply worked
 
 Post one more job, `chat` `continue` or `new` depending on which one worked:

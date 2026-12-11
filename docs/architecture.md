@@ -98,7 +98,7 @@ The API does not care which driver is active. Both implement `submit(prompt, cha
 1. Caller sends `POST /v1/jobs` with a bearer token.
 2. The app checks the token, the prompt, and the return URL. An empty allowlist accepts any `http` or `https` URL. A non-empty allowlist must include that host.
 3. It stores a row with status `queued` and returns `202`.
-4. The worker sets status `running`, calls the driver, and waits. `chat` is `new` or `continue`. `new` starts a new Claude chat first. `continue` pastes into the chat already on screen. There is one window, so `continue` follows whatever chat is open, which is the previous job's chat when jobs run one after another.
+4. The worker sets status `running`, calls the driver, and waits. `chat` is `new` or `continue`. `new` closes Chrome tabs opened since the previous chat started, then starts a new Claude chat. Tabs that were already open before that chat stay open, and Chrome is not quit. `continue` leaves the Chrome tabs alone and pastes into the chat already on screen. There is one window, so `continue` follows whatever chat is open, which is the previous job's chat when jobs run one after another.
 5. On success it stores the text and sets `succeeded`. On timeout or a driver error it sets `failed` and stores the reason.
 6. It POSTs the outcome to `return_url`. Delivery failure does not change the job result. The attempt count and last error are stored, and the client retries with backoff.
 7. `GET /v1/jobs/{id}` always returns the stored job, so a caller can recover if the webhook was missed.

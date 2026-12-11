@@ -10,6 +10,7 @@ a method runs on Windows.
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
@@ -17,6 +18,7 @@ import time
 from pathlib import Path
 
 from claude_turbo.drivers.base import Driver, DriverError
+from claude_turbo.drivers.chrome_tabs import ChromeTabSession, apply_chrome_cleanup
 from claude_turbo.drivers.launch import (
     NOT_FOUND,
     START_TIMEOUT_SECONDS,
@@ -26,8 +28,11 @@ from claude_turbo.drivers.launch import (
     store_launch_args,
 )
 
+log = logging.getLogger("claude_turbo.windows")
+
 WINDOW_TITLE_RE = ".*Claude.*"
 COMPOSER_TYPES = ("Edit", "Document")
+CHROME_TITLE_SUFFIXES = (" - Google Chrome", " - Chrome")
 
 
 def _import_desktop():
@@ -56,6 +61,78 @@ def _import_desktop():
 def _is_claude_exe(path: str) -> bool:
     name = path.replace("\\", "/").rsplit("/", 1)[-1]
     return name.casefold() == "claude.exe"
+
+
+def _is_chrome_exe(path: str) -> bool:
+    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    return name.casefold() == "chrome.exe"
+
+
+def _clean_chrome_title(title: str) -> str:
+    cleaned = " ".join(title.split())
+    for suffix in CHROME_TITLE_SUFFIXES:
+        if cleaned.endswith(suffix):
+            cleaned = cleaned[: -len(suffix)].strip()
+    return cleaned
+
+
+def _window_title(element) -> str:
+    try:
+        return element.window_text() or ""
+    except Exception:
+        return ""
+
+
+def _chrome_windows(desktop) -> list:
+    try:
+        windows = desktop.windows()
+    except Exception:
+        return []
+    found = []
+    for window in windows:
+        try:
+            pid = window.element_info.process_id
+        except Exception:
+            continue
+        if _is_chrome_exe(_process_image(pid)):
+            found.append(window)
+    return found
+
+
+def _tab_items(window, limit: int = 300) -> list:
+    try:
+        tabs = window.descendants(control_type="TabItem")
+    except Exception:
+        return []
+    return list(tabs)[:limit]
+
+
+def _restore_window(window) -> None:
+    try:
+        if window.is_minimized():
+            window.restore()
+    except Exception:
+        return
+
+
+def _close_one_tab(window, tab) -> bool:
+    try:
+        children = tab.children()
+    except Exception:
+        children = []
+    for child in children:
+        if _clean_chrome_title(_window_title(child)).casefold() == "close":
+            try:
+                child.click_input()
+                return True
+            except Exception:
+                break
+    try:
+        tab.click_input()
+        window.type_keys("^w")
+        return True
+    except Exception:
+        return False
 
 
 def _process_image(pid: int) -> str:
@@ -174,6 +251,7 @@ class WindowsDriver(Driver):
         self.claude_path = claude_path
         self.start_timeout = start_timeout
         self._before = ""
+        self._chrome_tabs = ChromeTabSession()
 
     def ensure_ready(self) -> None:
         self._require_windows()
@@ -187,6 +265,7 @@ class WindowsDriver(Driver):
 
     def submit(self, prompt: str, *, chat: str = "new") -> None:
         self._require_windows()
+        self._close_previous_chat_tabs(chat)
         window = self._window()
         if chat == "new":
             self._start_new_chat(window)
@@ -217,6 +296,61 @@ class WindowsDriver(Driver):
             if stable >= self.stable_polls:
                 return current
         raise DriverError("timed out waiting for Claude reply; the window text did not change")
+
+    def _close_previous_chat_tabs(self, chat: str) -> None:
+        def list_tabs() -> list[str] | None:
+            try:
+                return self._read_chrome_tab_titles()
+            except Exception:
+                log.warning("could not list Chrome tabs", exc_info=True)
+                return None
+
+        def close_tabs(titles: list[str]) -> None:
+            try:
+                closed = self._close_listed_chrome_tabs(titles)
+            except Exception:
+                log.warning("could not close Chrome tabs from the previous chat", exc_info=True)
+                return
+            log.info("closed %s of %s Chrome tabs from the previous chat", closed, len(titles))
+
+        apply_chrome_cleanup(self._chrome_tabs, chat, list_tabs, close_tabs)
+
+    def _read_chrome_tab_titles(self) -> list[str] | None:
+        Desktop = _import_desktop()
+        windows = _chrome_windows(Desktop(backend="uia"))
+        if not windows:
+            return []
+        titles: list[str] = []
+        for window in windows:
+            tabs = _tab_items(window)
+            if not tabs:
+                if _clean_chrome_title(_window_title(window)):
+                    log.warning("Chrome is open but its tabs were not visible")
+                    return None
+                continue
+            for tab in tabs:
+                title = _clean_chrome_title(_window_title(tab))
+                if title and title.casefold() not in {"google chrome", "chrome"}:
+                    titles.append(title)
+        return titles
+
+    def _close_listed_chrome_tabs(self, titles: list[str]) -> int:
+        from collections import Counter
+
+        pending = Counter(titles)
+        Desktop = _import_desktop()
+        closed = 0
+        for window in _chrome_windows(Desktop(backend="uia")):
+            _restore_window(window)
+            for tab in reversed(_tab_items(window)):
+                title = _clean_chrome_title(_window_title(tab))
+                if pending[title] <= 0:
+                    continue
+                if _close_one_tab(window, tab):
+                    pending[title] -= 1
+                    closed += 1
+                    time.sleep(0.15)
+        return closed
 
     def _require_windows(self) -> None:
         if sys.platform != "win32":

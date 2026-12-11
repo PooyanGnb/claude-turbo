@@ -1,0 +1,62 @@
+from claude_turbo.drivers.chrome_tabs import ChromeTabSession, apply_chrome_cleanup
+from claude_turbo.drivers.windows import WindowsDriver, _clean_chrome_title, _is_chrome_exe
+
+
+def test_chrome_exe_name() -> None:
+    assert _is_chrome_exe(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+    assert not _is_chrome_exe(r"C:\Windows\System32\notepad.exe")
+
+
+def test_chrome_title_suffix_is_removed() -> None:
+    assert _clean_chrome_title("Roster - Google Chrome") == "Roster"
+    assert _clean_chrome_title("Roster - Chrome") == "Roster"
+
+
+def test_first_job_remembers_open_tabs_and_closes_nothing() -> None:
+    session = ChromeTabSession()
+    assert session.tabs_to_close("new", ["Mail", "Calendar"]) == []
+    assert session.tabs_to_close("continue", ["Mail", "Calendar", "Roster"]) == []
+
+
+def test_new_chat_closes_only_tabs_opened_by_the_previous_chat() -> None:
+    session = ChromeTabSession()
+    session.tabs_to_close("continue", ["Mail"])
+    assert session.tabs_to_close("new", ["Mail", "Roster", "Roster"]) == ["Roster", "Roster"]
+    assert session.tabs_to_close("new", ["Mail", "Other"]) == ["Other"]
+
+
+def test_kept_tab_stays_when_a_newer_tab_has_the_same_title() -> None:
+    session = ChromeTabSession()
+    session.tabs_to_close("new", ["New Tab"])
+    assert session.tabs_to_close("new", ["New Tab", "New Tab"]) == ["New Tab"]
+
+
+def test_failed_listing_does_not_forget_the_baseline() -> None:
+    session = ChromeTabSession()
+    apply_chrome_cleanup(session, "new", lambda: ["Mail"], lambda titles: None)
+    closed: list[str] = []
+    apply_chrome_cleanup(session, "new", lambda: None, lambda titles: closed.extend(titles))
+    assert closed == []
+    apply_chrome_cleanup(
+        session,
+        "new",
+        lambda: ["Mail", "Roster"],
+        lambda titles: closed.extend(titles),
+    )
+    assert closed == ["Roster"]
+
+
+def test_driver_closes_previous_tabs_before_a_new_chat() -> None:
+    driver = WindowsDriver()
+    state = {"titles": ["Mail"]}
+    closed: list[str] = []
+    driver._read_chrome_tab_titles = lambda: list(state["titles"])
+    driver._close_listed_chrome_tabs = lambda titles: closed.extend(titles) or len(titles)
+
+    driver._close_previous_chat_tabs("new")
+    state["titles"] = ["Mail", "Roster"]
+    driver._close_previous_chat_tabs("continue")
+    assert closed == []
+
+    driver._close_previous_chat_tabs("new")
+    assert closed == ["Roster"]

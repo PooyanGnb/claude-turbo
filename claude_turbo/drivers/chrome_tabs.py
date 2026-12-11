@@ -1,0 +1,68 @@
+"""Decide which Chrome tabs belong to the previous Claude chat.
+
+A tab is identified by its title. Tabs already open when a chat starts are
+kept. Tabs that appear after that are closed when the next request asks for
+a new chat. `continue` leaves them open. Chrome itself is not quit.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable
+
+
+class ChromeTabSession:
+    def __init__(self) -> None:
+        self._baseline: Counter[str] | None = None
+
+    @property
+    def has_baseline(self) -> bool:
+        return self._baseline is not None
+
+    def tabs_to_close(self, chat: str, open_titles: list[str]) -> list[str]:
+        """Return titles to close, newest first. Updates the kept-tab baseline."""
+        current = Counter(open_titles)
+        if self._baseline is None:
+            self._baseline = current
+            return []
+        if chat != "new":
+            return []
+        extras: list[str] = []
+        seen: Counter[str] = Counter()
+        for title in reversed(open_titles):
+            seen[title] += 1
+            if seen[title] > self._baseline.get(title, 0):
+                extras.append(title)
+        self._baseline = Counter(
+            {
+                title: min(count, current[title])
+                for title, count in self._baseline.items()
+                if current[title] > 0
+            }
+        )
+        return extras
+
+
+def apply_chrome_cleanup(
+    session: ChromeTabSession,
+    chat: str,
+    list_tabs: Callable[[], list[str] | None],
+    close_tabs: Callable[[list[str]], None],
+) -> list[str]:
+    """Close tabs from the previous chat. A failed listing leaves the baseline alone."""
+    if chat != "new" and session.has_baseline:
+        return []
+    try:
+        open_titles = list_tabs()
+    except Exception:
+        return []
+    if open_titles is None:
+        return []
+    extras = session.tabs_to_close(chat, open_titles)
+    if not extras:
+        return []
+    try:
+        close_tabs(extras)
+    except Exception:
+        return extras
+    return extras

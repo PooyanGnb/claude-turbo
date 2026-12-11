@@ -1,23 +1,50 @@
 # Laptop test for phase 0, phase 1, and phase 3
 
-Phase 1 is not finished yet. The API and the Windows driver are in this repo. They pass when this laptop pastes one prompt into Claude Desktop and the job result is Claude's reply. Phase 3 is the stay-running test at the bottom. Do that after phase 1 passes.
+Phase 1 passed on this laptop on 10 Dec 2026. A continue job, a new chat, and a Chrome job each put Claude's own reply in `result`. A health check from outside the office reached the laptop. Phase 3 is only partly done: the logon task started the server once. The reboot, the restart watcher, the log line, and opening Claude from closed are still open. The steps below stay so those checks can be run.
 
 Run the app in the logged-in desktop session. A Windows service cannot type into Claude. Leave the PowerShell window open while you test. Do not use the mouse or keyboard on that laptop after you send a job. Claude and the driver share the screen.
 
+## What already passed
+
+Recorded from the office laptop on 10 Dec 2026. The account is `REZA\rezad`. The project folder is `C:\Users\rezad\claude-turbo`. Python is 3.14.11. The repo remote is `https://github.com/PooyanGnb/claude-turbo.git`. `config.toml` has a real `api_token`. Do not copy that token into this file.
+
+| Check | Result |
+|---|---|
+| Install, virtualenv, `pip install -e ".[windows]"`, server starts with `driver=windows` | Passed |
+| Wi-Fi IPv4 `192.168.2.33`, gateway `192.168.2.1`, router is a Speedport Smart 4 | Passed |
+| Public address `217.7.197.71` | Passed |
+| Speedport TCP forward, public `8787` to `192.168.2.33` port `8787` | Passed |
+| Windows Firewall rule `claude-turbo 8787`, inbound TCP `8787` from any address | Passed. Left open on purpose until the four VPS addresses are listed. |
+| `continue` paste and read | Passed. `job_9d4fbe3d05334594ad759cb58b1627cf`. Claude replied `pong`. `result` contains `Claude responded: pong` and `pong`. |
+| `chat` `new` | Passed. `job_2af2e23ac5774f4c99294617d0c5d32f` and `job_6a5adc529a0244989fde3f4d99830581`. A new chat opened and `result` contains the funny phrase. |
+| Reply text is real Unicode | Passed on `job_2af2e23ac5774f4c99294617d0c5d32f`. The saved characters are U+2014, U+201C, U+2019, and U+201D. PowerShell 5.1 prints those as `â`. |
+| Chrome through the API | Passed. `job_f28c98066f2f4853a4ea8970be7cb03f`, `chat` `new`. Claude used Chrome on your computer, not the built-in browser. The page was New Tab, `chrome://newtab/`. |
+| Health from outside the office | Passed that day. `curl http://217.7.197.71:8787/health` returned `{"status":"ok","driver":"windows"}`. That server build did not require a token. The current build requires `Authorization: Bearer`. Repeat the outside check with the token before treating the public door as proven again. |
+| Logon task starts the server | Passed for the task registered that afternoon. User `REZA\rezad`, `LogonType` `Interactive`. `Start-ScheduledTask` opened a window that listened on `0.0.0.0:8787` with `driver=windows`. Nobody ran `python -m claude_turbo` for that start. |
+
+`result` still includes the sidebar and other window labels along with the reply. That did not fail these jobs.
+
+Not run yet, so not passed:
+
+- `winver` (question 1).
+- The Computer use switch was not opened in Settings. The Chrome job shows computer use is working.
+- Phase 3 step 1, the `logged` job and a log line that omits the prompt.
+- Phase 3 step 2, Claude closed, then a job opens it.
+- Phase 3 step 3, a restart fails the job that was running.
+- Phase 3 step 4, the second copy and the `awake` job.
+- Phase 3 step 5, reboot.
+- The restart watcher in `scripts/run-forever.ps1`. It was added after the logon task above. Re-register and confirm the window's first line is `starting claude-turbo` before treating a crash as covered.
+
 ## Get the code onto the laptop
 
-This repo has no GitHub remote yet, so `git pull` on the laptop has nothing to pull. Use one of these.
-
-**Copy the folder.** Copy this project onto the laptop. Leave out `.venv`. `config.toml` does not exist yet. That is expected.
-
-**GitHub, if you want pull later.** On the Mac that has this repo, create an empty GitHub repository, push `main`, then on the laptop:
+On the laptop the project is already cloned. Update it with:
 
 ```powershell
-git clone YOUR_REPOSITORY_URL claude-turbo
-cd claude-turbo
+cd C:\Users\rezad\claude-turbo
+git pull
 ```
 
-Replace `YOUR_REPOSITORY_URL` with the URL from that repository.
+A new machine clones `https://github.com/PooyanGnb/claude-turbo.git`. Leave out `.venv`. `config.toml` is not in git.
 
 ## Phase 0 — check the laptop before the API
 
@@ -43,7 +70,7 @@ ipconfig
 
 Write the IPv4 address of the Wi-Fi or Ethernet adapter into question 8. Ignore `127.0.0.1`. The router forward for port **8787** must point at that address. The public ISP address is the one the VPS will use later. You can read it on the router's WAN page.
 
-Phase 0 is passed when questions 1, 2, and 8 in `docs/questions.md` have real answers, computer use is on, and a hand-typed Chrome prompt has been approved.
+The LAN address, the public address, and the port forward passed. See the table above. `winver` is still open. Computer use was not confirmed from the Settings switch. The Chrome job is the proof that it works.
 
 ## Install and start
 
@@ -105,7 +132,7 @@ Pass: `status` is `ok` and `driver` is `windows`. The same call with no `Authori
 
 Click the Claude prompt box once so a chat is open. Then do not touch the laptop.
 
-Use `chat: continue` for the first try. That pastes into the open chat. `new` also clicks a button named **New chat** or **New task**, and that button name is still unproven.
+Use `chat: continue` for the first try. That pastes into the open chat. `new` clicks the sidebar control labeled New chat. That control passed on this laptop. See the table above.
 
 ```powershell
 $token = "THE_TOKEN_FROM_config.toml"
@@ -140,9 +167,13 @@ Pass when all of these are true:
 
 `return_url` is only where the finished JSON is posted. `https://httpbin.org/post` answers 200 so the webhook can finish. The proof is the `result` field from the GET. Onboard and the agent panel do not exist as callers yet.
 
+Passed on this laptop: `job_9d4fbe3d05334594ad759cb58b1627cf`.
+
 ### 3. A new chat
 
 Repeat the post with `"chat": "new"` and a prompt such as `Reply with exactly the word fresh.` If the job fails with `could not start a new Claude chat`, phase 1 can still pass from the `continue` test. Write that failure into question 12. The button label has to be fixed before `new` works.
+
+Passed on this laptop: `job_2af2e23ac5774f4c99294617d0c5d32f` and `job_6a5adc529a0244989fde3f4d99830581`.
 
 ### 4. Chrome, only after a text reply worked
 
@@ -156,6 +187,8 @@ If Claude says the extension is not connected, open Chrome and sign the Claude e
 
 Pass: `status` is `succeeded` and `result` describes the Chrome page.
 
+Passed on this laptop: `job_f28c98066f2f4853a4ea8970be7cb03f`. The page was New Tab, `chrome://newtab/`.
+
 ### 5. Reach the laptop from outside
 
 From the VPS, or any network that is not the office Wi-Fi:
@@ -164,7 +197,9 @@ From the VPS, or any network that is not the office Wi-Fi:
 curl -H "Authorization: Bearer THE_TOKEN" http://PUBLIC_IP:8787/health
 ```
 
-`PUBLIC_IP` is the ISP address. Pass: the same health JSON. A curl with no `Authorization` header is `401`. If the token call fails while step 1 worked, the app is fine and the router forward or the Windows firewall is not.
+`PUBLIC_IP` is `217.7.197.71`. Pass: the same health JSON. A curl with no `Authorization` header is `401` on the current build. If the token call fails while step 1 worked, the app is fine and the router forward or the Windows firewall is not.
+
+Passed on 10 Dec 2026 against the build that did not require a token. Repeat this step with the bearer token on the current build.
 
 ## Write these answers down
 
@@ -181,9 +216,9 @@ Bring that file back, or paste the four answers into chat.
 
 ## Pass
 
-Phase 0 is passed when the table above is filled in, computer use is on, and a manual Chrome prompt was approved.
+Phase 0 still needs `winver`. The address, the forward, and computer use through the Chrome job passed.
 
-Phase 1 is passed when one API job shows Claude's own reply in `result`. A Chrome job is the stronger pass. A `pong` reply is enough to prove the paste-and-read path.
+Phase 1 passed. The `pong` job, the new-chat jobs, and the Chrome job are in the table at the top.
 
 ## If a job fails
 
@@ -202,7 +237,7 @@ Read `error` from `GET /v1/jobs/JOB_ID`. Keep the server window text too.
 
 ## Phase 3 — stay running
 
-Do this only after phase 1 has passed. Copy this newer project onto the laptop first. The phase 1 copy does not have these checks.
+Phase 1 has passed. Pull the latest `main` before this section. The restart watcher is in that copy.
 
 Stop the server with Ctrl+C before each restart below. Leave Claude's screen alone after you send a job.
 
@@ -294,6 +329,8 @@ Start-ScheduledTask -TaskName claude-turbo
 ```
 
 Pass for the task itself: `LogonType` is `Interactive`.
+
+Passed on this laptop for the task registered on 10 Dec 2026: `REZA\rezad`, `LogonType` `Interactive`, and a window that listened with `driver=windows`. That registration started Python directly. Re-register after pulling `scripts/run-forever.ps1`, then confirm the window begins with `starting claude-turbo`. The second copy and the `awake` job were not run.
 
 Wait a few seconds, then from the second window:
 

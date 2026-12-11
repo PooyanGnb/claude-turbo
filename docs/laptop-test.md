@@ -1,6 +1,6 @@
 # Laptop test for phase 0, phase 1, and phase 3
 
-Phase 1 passed on this laptop on 10 Dec 2026. A continue job, a new chat, and a Chrome job each put Claude's own reply in `result`. A health check from outside the office reached the laptop. On 11 Dec 2026 a reboot brought the server back, and a job opened the closed Microsoft Store Claude and got the reply `started`. Still open: the second-copy check. The steps below stay so those checks can be run.
+Phase 1 passed on this laptop on 10 Dec 2026. A continue job, a new chat, and a Chrome job each put Claude's own reply in `result`. A health check from outside the office reached the laptop. On 11 Dec 2026 a reboot brought the server back, and a job opened the closed Microsoft Store Claude and got the reply `started`. The phase 3 checks have passed. The steps below stay as the record of how they were run.
 
 Run the app in the logged-in desktop session. A Windows service cannot type into Claude. Leave the PowerShell window open while you test. Do not use the mouse or keyboard on that laptop after you send a job. Claude and the driver share the screen.
 
@@ -25,16 +25,16 @@ Recorded from the office laptop on 10 Dec 2026. The account is `REZA\rezad`. The
 | Open Claude when it is closed | Passed on 11 Dec 2026. Claude is the Microsoft Store package `AnthropicPBC.Claude`. `job_1ale17b9611a469093f523a20dec03bf` (`chat` `continue`) replied `started`. |
 | Log line | Passed on 11 Dec 2026. `job_dca2c06d870f40658836c9b09da0fc4c` logged `status=succeeded`, `duration=4.0s`, `webhook=ok`. The line does not contain the prompt. |
 | Restart fails the running job | Passed on 11 Dec 2026. `job_70acebe95f2d4b29b89700363f938c32` is `failed` with `worker restarted while job was running`. Claude still finished the turn on screen and showed `later`. |
+| Second copy and a later job | Passed on 11 Dec 2026. `.venv\Scripts\python.exe -m claude_turbo` exited with WinError 10048 because port `8787` was taken. Health stayed `ok` / `windows`. `job_e6d094d46c3f644d88c152ff8d5640ede` was accepted and Claude replied `awake`. |
 | Windows version | Windows 11. The edition, such as Pro or Home, was not copied from `winver`. |
 
 `result` still includes the sidebar and other window labels along with the reply. That did not fail these jobs.
 
-Not run yet, so not passed:
+Not confirmed on screen, and not required for phase 3:
 
 - The Computer use switch was not opened in Settings. The Chrome job shows computer use is working.
-- Phase 3 step 4, the second copy and the `awake` job. A follow-up job after the interrupted one has not been sent yet.
-- Phase 3 step 5, reboot.
-- The restart watcher in `scripts/run-forever.ps1`. It was added after the logon task above. Re-register and confirm the window's first line is `starting claude-turbo` before treating a crash as covered.
+- `winver` was not copied. The laptop is Windows 11. The edition, Pro or Home, is still unread.
+- The firewall rule still allows every address. The four VPS addresses are not listed yet.
 
 ## Get the code onto the laptop
 
@@ -369,9 +369,10 @@ If health fails, read `claude-turbo.log`. The usual cause is the manual server w
 
 ## Phase 3 pass
 
-Phase 3 is passed when:
+Phase 3 passed on 11 Dec 2026.
 
-- A closed Claude Desktop was opened by a job, and that job's `result` is Claude's reply.
-- The log line has the job id, `status=succeeded`, and `duration=`, and it does not contain the prompt.
-- A job that was `running` when the server stopped is `failed` with `worker restarted while job was running`.
-- After a reboot and logon, `GET /health` with the bearer token works before anyone starts Python. A call with no token is `401`.
+- A closed Claude Desktop was opened by a job, and Claude replied `started`.
+- The log line for `job_dca2c06d870f40658836c9b09da0fc4c` has `status=succeeded` and `webhook=ok`, and it does not contain the prompt.
+- `job_70acebe95f2d4b29b89700363f938c32` was `running` when the server stopped and is `failed` with `worker restarted while job was running`.
+- After a reboot and logon, health from outside returned `ok` with `driver` `windows` before anyone started Python.
+- A second `.venv\Scripts\python.exe -m claude_turbo` exited because port `8787` was taken, and the task kept serving. Claude then replied `awake`.

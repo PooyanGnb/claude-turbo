@@ -18,6 +18,18 @@ NOT_READY = (
 )
 
 
+def choose_store_aumid(app_ids: list[str]) -> str:
+    """App user model id for the Microsoft Store Claude package, or empty."""
+    for app_id in app_ids:
+        if app_id.lower().startswith("anthropicpbc.claude_"):
+            return app_id
+    return ""
+
+
+def store_launch_args(aumid: str, explorer: str = "explorer.exe") -> list[str]:
+    return [explorer, f"shell:AppsFolder\\{aumid}"]
+
+
 def resolve_claude_exe(configured: str, install_root: Path) -> Path:
     """Use claude_path when it is set. Otherwise the newest app-*\\claude.exe.
 

@@ -49,7 +49,7 @@ In the repo now. The Mac tests cover the launch decision, the log line, and the 
 Exit: the laptop can reboot, the user logs on, and the API is listening again without a person starting it.
 
 - Task Scheduler starts `scripts/run-forever.ps1` at logon, in the interactive session. That script starts the server again after any exit, and the task starts the script again if its window is closed. It runs only while that user stays logged on.
-- If Claude Desktop is closed, start the newest `app-*` install and wait until the composer is ready. Set `claude_path` when that install is somewhere else.
+- If Claude Desktop is closed, start the newest `app-*` install, or the Microsoft Store package `AnthropicPBC.Claude`, and wait until the composer is ready. Set `claude_path` when that install is somewhere else.
 - A job left `running` across a restart is marked `failed`.
 - `log_file` records job id, status, duration, and errors. Prompt text stays out unless `log_prompts` is true. The reply text is not logged.
 - Console status is `listening`, `running job_…`, or `driver error`. The startup line still includes the listen address.

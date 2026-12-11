@@ -3,7 +3,12 @@ from pathlib import Path
 import pytest
 
 from claude_turbo.drivers.base import DriverError
-from claude_turbo.drivers.launch import open_claude, resolve_claude_exe
+from claude_turbo.drivers.launch import (
+    choose_store_aumid,
+    open_claude,
+    resolve_claude_exe,
+    store_launch_args,
+)
 
 
 def _exe(folder: Path, name: str = "claude.exe") -> Path:
@@ -39,6 +44,22 @@ def test_missing_install_names_claude_path(tmp_path: Path) -> None:
         resolve_claude_exe("", tmp_path / "missing")
     with pytest.raises(DriverError, match="claude_path"):
         resolve_claude_exe(str(tmp_path / "nope.exe"), root)
+
+
+def test_store_package_is_chosen_by_family_name() -> None:
+    apps = [
+        "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "AnthropicPBC.Claude_fnn82j28hfe8t!Claude",
+    ]
+    assert choose_store_aumid(apps) == "AnthropicPBC.Claude_fnn82j28hfe8t!Claude"
+    assert choose_store_aumid(["Nope"]) == ""
+
+
+def test_store_launch_uses_the_apps_folder() -> None:
+    assert store_launch_args("AnthropicPBC.Claude_fnn82j28hfe8t!Claude", "explorer.exe") == [
+        "explorer.exe",
+        r"shell:AppsFolder\AnthropicPBC.Claude_fnn82j28hfe8t!Claude",
+    ]
 
 
 def test_ready_window_does_not_launch() -> None:

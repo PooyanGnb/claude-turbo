@@ -17,7 +17,14 @@ import time
 from pathlib import Path
 
 from claude_turbo.drivers.base import Driver, DriverError
-from claude_turbo.drivers.launch import START_TIMEOUT_SECONDS, open_claude, resolve_claude_exe
+from claude_turbo.drivers.launch import (
+    NOT_FOUND,
+    START_TIMEOUT_SECONDS,
+    choose_store_aumid,
+    open_claude,
+    resolve_claude_exe,
+    store_launch_args,
+)
 
 WINDOW_TITLE_RE = ".*Claude.*"
 COMPOSER_TYPES = ("Edit", "Document")
@@ -95,6 +102,27 @@ def _first_claude_window(desktop):
         if _is_claude_exe(_process_image(pid)):
             return window
     return None
+
+
+def _store_app_ids() -> list[str]:
+    if sys.platform != "win32":
+        return []
+    try:
+        completed = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "Get-StartApps | ForEach-Object { $_.AppID }",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [line.strip() for line in completed.stdout.splitlines() if line.strip()]
 
 
 def _name_is_new_chat(name: str) -> bool:
@@ -229,8 +257,24 @@ class WindowsDriver(Driver):
     def _launch_claude(self) -> None:
         local = os.environ.get("LOCALAPPDATA", "")
         root = Path(local) / "AnthropicClaude" if local else Path("AnthropicClaude")
-        exe = resolve_claude_exe(self.claude_path, root)
+        try:
+            exe = resolve_claude_exe(self.claude_path, root)
+        except DriverError:
+            if self.claude_path.strip():
+                raise
+            self._start_store_app()
+            return
         self._start_process(exe)
+
+    def _start_store_app(self) -> None:
+        aumid = choose_store_aumid(_store_app_ids())
+        if not aumid:
+            raise DriverError(NOT_FOUND)
+        explorer = str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "explorer.exe")
+        try:
+            subprocess.Popen(store_launch_args(aumid, explorer), close_fds=True)
+        except OSError as exc:
+            raise DriverError(f"could not start Claude Desktop: {exc}") from exc
 
     def _start_process(self, exe: Path) -> None:
         flags = 0

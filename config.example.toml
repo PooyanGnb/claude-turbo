@@ -29,5 +29,7 @@ log_file = "claude-turbo.log"
 log_prompts = false
 
 # Optional path to Claude.exe. Empty uses the newest app-* install
-# under %LOCALAPPDATA%\AnthropicClaude. The Squirrel stub claude.exe is not used.
+# under %LOCALAPPDATA%\AnthropicClaude, or the Microsoft Store package
+# AnthropicPBC.Claude when that folder is not there.
+# The Squirrel stub claude.exe is not used.
 claude_path = ""

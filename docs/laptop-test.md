@@ -227,7 +227,7 @@ Read `error` from `GET /v1/jobs/JOB_ID`. Keep the server window text too.
 | `error` | What it means |
 |---|---|
 | `Claude Desktop window not found` | Claude was not open. A chat title such as `Pong test` still counts, because the driver also matches the `claude.exe` process. If Claude was closed, the driver tries to start it first. |
-| `Claude Desktop was not found` | No `app-*` install was found. Set `claude_path` in `config.toml` to `Claude.exe`. |
+| `Claude Desktop was not found` | No `app-*` install and no Microsoft Store package `AnthropicPBC.Claude` were found. Set `claude_path` in `config.toml` to `Claude.exe`. |
 | `Claude Desktop did not become ready` | Claude was started, or was already open, and the composer did not appear within 60 seconds. |
 | `could not start a new Claude chat` | Send `chat` as `continue`, or tell us the real label of the new-chat button. |
 | `timed out waiting for Claude reply; the window text did not change` | The paste may have worked, but Windows could not read the message text. Question 12 is "no". This is the known Electron risk. Stop here and report it. |
@@ -291,7 +291,7 @@ Post another `continue` job. Prompt: `Reply with exactly the word started and no
 
 Pass: within about a minute Claude's window opens by itself, `status` is `succeeded`, and `result` contains `started`. You did not open Claude yourself.
 
-If `error` contains `Set claude_path`, find the real program and put that path in `config.toml`:
+A Microsoft Store install (`AnthropicPBC.Claude`) is started from the Start menu app id. `claude_path` stays empty for that install. If `error` contains `Set claude_path` and the package is not the Store app, find the real program and put that path in `config.toml`:
 
 ```powershell
 Get-ChildItem "$env:LOCALAPPDATA\AnthropicClaude\app-*\claude.exe"

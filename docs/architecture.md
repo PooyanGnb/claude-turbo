@@ -107,6 +107,8 @@ Suggested timeout for a job is 12 minutes, configurable. A job that is still `ru
 
 ## API
 
+The caller contract for onboard and the agent panel is in [api.md](api.md).
+
 `Authorization: Bearer <token>` on every request. A missing or wrong token is `401`, including `/health` and any unknown path. The interactive docs and OpenAPI schema are not served. The token lives in a local config file that is not committed.
 
 ### Create a job

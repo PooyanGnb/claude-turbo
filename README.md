@@ -2,7 +2,7 @@
 
 A Python app for a dedicated Windows office laptop. It listens on the office network, accepts a prompt and a return URL, drives **Claude Desktop** (Cowork, with computer use), and posts Claude's reply to that URL.
 
-Callers such as onboard and the agent panel talk to this app the way they would talk to a small job API. They do not call the Claude Messages API. Claude Desktop stays open on the laptop and does the real work: Chrome, links, files, and the other desktop tools already set up there.
+Callers such as onboard and the agent panel talk to this app the way they would talk to a small job API. They do not call the Claude Messages API. The request and webhook contract is in [docs/api.md](docs/api.md). Claude Desktop stays open on the laptop and does the real work: Chrome, links, files, and the other desktop tools already set up there.
 
 ```
 caller                    this laptop                         caller

@@ -1,6 +1,6 @@
 # Laptop test for phase 0, phase 1, and phase 3
 
-Phase 1 passed on this laptop on 10 Dec 2026. A continue job, a new chat, and a Chrome job each put Claude's own reply in `result`. A health check from outside the office reached the laptop. Phase 3 is only partly done: the logon task started the server once. The reboot, the restart watcher, the log line, and opening Claude from closed are still open. The steps below stay so those checks can be run.
+Phase 1 passed on this laptop on 10 Dec 2026. A continue job, a new chat, and a Chrome job each put Claude's own reply in `result`. A health check from outside the office reached the laptop. On 11 Dec 2026 a reboot brought the server back, and a job opened the closed Microsoft Store Claude and got the reply `started`. Still open: the log line, a restart failing the job that was running, and the second-copy check. The steps below stay so those checks can be run.
 
 Run the app in the logged-in desktop session. A Windows service cannot type into Claude. Leave the PowerShell window open while you test. Do not use the mouse or keyboard on that laptop after you send a job. Claude and the driver share the screen.
 
@@ -21,6 +21,8 @@ Recorded from the office laptop on 10 Dec 2026. The account is `REZA\rezad`. The
 | Chrome through the API | Passed. `job_f28c98066f2f4853a4ea8970be7cb03f`, `chat` `new`. Claude used Chrome on your computer, not the built-in browser. The page was New Tab, `chrome://newtab/`. |
 | Health from outside the office | Passed that day. `curl http://217.7.197.71:8787/health` returned `{"status":"ok","driver":"windows"}`. That server build did not require a token. The current build requires `Authorization: Bearer`. Repeat the outside check with the token before treating the public door as proven again. |
 | Logon task starts the server | Passed for the task registered that afternoon. User `REZA\rezad`, `LogonType` `Interactive`. `Start-ScheduledTask` opened a window that listened on `0.0.0.0:8787` with `driver=windows`. Nobody ran `python -m claude_turbo` for that start. |
+| Reboot, then the task starts the server | Passed on 11 Dec 2026. After a restart the server was listening again without anyone starting Python. Health from outside returned `{"status":"ok","driver":"windows"}`. |
+| Open Claude when it is closed | Passed on 11 Dec 2026. Claude is the Microsoft Store package `AnthropicPBC.Claude`. `job_1ale17b9611a469093f523a20dec03bf` (`chat` `continue`) replied `started`. |
 | Windows version | Windows 11. The edition, such as Pro or Home, was not copied from `winver`. |
 
 `result` still includes the sidebar and other window labels along with the reply. That did not fail these jobs.
@@ -29,7 +31,6 @@ Not run yet, so not passed:
 
 - The Computer use switch was not opened in Settings. The Chrome job shows computer use is working.
 - Phase 3 step 1, the `logged` job and a log line that omits the prompt.
-- Phase 3 step 2, Claude closed, then a job opens it.
 - Phase 3 step 3, a restart fails the job that was running.
 - Phase 3 step 4, the second copy and the `awake` job.
 - Phase 3 step 5, reboot.

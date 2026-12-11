@@ -1,10 +1,23 @@
 from claude_turbo.drivers.chrome_tabs import ChromeTabSession, apply_chrome_cleanup
-from claude_turbo.drivers.windows import WindowsDriver, _clean_chrome_title, _is_chrome_exe
+from claude_turbo.drivers.windows import (
+    WindowsDriver,
+    _clean_chrome_title,
+    _is_chrome_exe,
+    _is_tab_close_name,
+)
 
 
 def test_chrome_exe_name() -> None:
     assert _is_chrome_exe(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
     assert not _is_chrome_exe(r"C:\Windows\System32\notepad.exe")
+
+
+def test_tab_close_name_accepts_english_and_german() -> None:
+    assert _is_tab_close_name("Close")
+    assert _is_tab_close_name("Schließen")
+    assert _is_tab_close_name("Close Wikipedia")
+    assert not _is_tab_close_name("Wikipedia")
+    assert not _is_tab_close_name("Beispieldomäne")
 
 
 def test_chrome_title_suffix_is_removed() -> None:

@@ -76,6 +76,12 @@ def _clean_chrome_title(title: str) -> str:
     return cleaned
 
 
+def _is_tab_close_name(name: str) -> bool:
+    """True for the tab close control in English or German Chrome."""
+    words = set(_clean_chrome_title(name).casefold().split())
+    return bool(words & {"close", "schließen", "schliessen"})
+
+
 def _window_title(element) -> str:
     try:
         return element.window_text() or ""
@@ -116,20 +122,27 @@ def _restore_window(window) -> None:
 
 
 def _close_one_tab(window, tab) -> bool:
+    _restore_window(window)
     try:
-        children = tab.children()
+        window.set_focus()
     except Exception:
-        children = []
-    for child in children:
-        if _clean_chrome_title(_window_title(child)).casefold() == "close":
-            try:
-                child.click_input()
-                return True
-            except Exception:
-                break
+        pass
+    try:
+        controls = tab.descendants()
+    except Exception:
+        controls = []
+    for child in list(controls)[:40]:
+        if not _is_tab_close_name(_window_title(child)):
+            continue
+        try:
+            child.click_input()
+            return True
+        except Exception:
+            break
     try:
         tab.click_input()
-        window.type_keys("^w")
+        window.set_focus()
+        window.type_keys("^w", set_foreground=True)
         return True
     except Exception:
         return False
@@ -306,6 +319,7 @@ class WindowsDriver(Driver):
                 return None
 
         def close_tabs(titles: list[str]) -> None:
+            log.info("closing Chrome tabs from the previous chat: %s", ", ".join(titles))
             try:
                 closed = self._close_listed_chrome_tabs(titles)
             except Exception:

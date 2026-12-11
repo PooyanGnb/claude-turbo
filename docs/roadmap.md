@@ -8,20 +8,20 @@ Exit: the open items in [questions.md](questions.md) have answers.
 
 Known now:
 
-- The machine is a Windows laptop. The edition is still open.
+- The machine is Windows 11. The edition, such as Pro or Home, was not copied from `winver`.
 - Claude Desktop is installed. Use the main composer, not Claude Code. Cowork if Chat and Cowork are still separate.
-- Chrome is installed. Computer use must be on. The toggle has not been checked on the laptop yet.
+- Chrome is installed. Computer use is working: a job opened the office Chrome on New Tab. The Settings switch was not opened.
 - The plan is Pro ($20). No upgrade until usage runs out.
 - The screen stays on 24/7.
-- Port `8787` on Wi-Fi `192.168.2.33`. The public ISP address is still unread.
+- Port `8787` on Wi-Fi `192.168.2.33`. The public address is `217.7.197.71`.
 - VPS websites call this laptop over the internet. Their platforms are not pointed here yet.
 - A job may run 12 minutes. Each request sends `chat` as `new` or `continue`.
 
-Still to check on the laptop: Windows version, that computer use is actually on, the public ISP address, and whether the driver can read Claude's reply.
+Phase 0 is passed for the facts the laptop test recorded. The `winver` edition string is the only blank.
 
 ## Phase 1 — Driver spike
 
-The text path passed on the laptop: a `continue` job pasted a prompt, Claude replied `pong`, and the job status was `succeeded`. Still to prove: `chat` `new`, and a prompt that opens Chrome. Steps are in [laptop-test.md](laptop-test.md).
+Passed on 10 Dec 2026. A `continue` job returned `pong`, `chat` `new` opened a new chat, and a Chrome job read the office Chrome New Tab page. The outside health check that day did not send a bearer token. Repeat that check with the token. Steps and job ids are in [laptop-test.md](laptop-test.md).
 
 - Attach to the open Claude Desktop window.
 - Paste a prompt and submit it with Enter.

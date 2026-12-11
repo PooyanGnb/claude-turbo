@@ -6,7 +6,7 @@ Write a new answer on the **Answer** line. Leave it blank while it is still unkn
 
 ## Known
 
-- The office machine is a Windows laptop. The edition is not known yet.
+- The office machine is a Windows 11 laptop. The edition, such as Pro or Home, was not copied from `winver`.
 - Claude Desktop is installed. Jobs go to the main composer, not Claude Code.
 - Chrome is installed. Computer use must be on so Claude can open that Chrome, with the office accounts and the connected MCP servers.
 - The Claude plan is Pro ($20). That plan includes Cowork and computer use. Stay on it until usage limits get in the way.
@@ -28,7 +28,7 @@ Run `winver` on the laptop. We need the edition, for example Windows 11 Pro.
 
 **Assumption:** Windows 10 or 11, and the same driver code for both.
 
-**Answer:**
+**Answer:** Windows 11. The edition was not copied from the `winver` window.
 
 ### 2. Computer use
 
@@ -38,7 +38,7 @@ In Claude Desktop: Settings → Capabilities → Computer use → **Enable compu
 
 **Assumption:** The toggle is turned on by hand. The app does not change it. The first time Claude needs Chrome, someone still has to approve that app.
 
-**Answer:** It must be on. Not confirmed on the laptop yet.
+**Answer:** On. The Settings switch was not opened. The Chrome job `job_f28c98066f2f4853a4ea8970be7cb03f` opened the office Chrome on New Tab.
 
 ### 3. Claude plan
 
@@ -86,7 +86,7 @@ In Claude Desktop: Settings → Capabilities → Computer use → **Enable compu
 
 **Assumption:** Listen on `0.0.0.0:8787`, which includes `192.168.2.33`. The router forward for 8787 must target that address.
 
-**Answer:** Wi-Fi IPv4 `192.168.2.33`, gateway `192.168.2.1`. Port `8787`. The public ISP address is still unread.
+**Answer:** Wi-Fi IPv4 `192.168.2.33`, gateway `192.168.2.1`. Port `8787`. Public address `217.7.197.71`. The Speedport forward and the firewall rule passed on 10 Dec 2026.
 
 ### 9. Who should be able to connect
 
@@ -120,4 +120,4 @@ On the laptop, does Windows UI Automation return Claude's reply, or only window 
 
 **Assumption:** Read text controls from the Claude window. If the text never changes, the job fails with a timeout instead of returning a guessed reply. A `new` job fails if no New chat or New task button is found, instead of pasting into the old chat.
 
-**Answer:** Yes. The `pong` job's `result` includes window labels and the reply. The reply lines are `Claude responded: pong` and `pong`. `chat` `new` and a Chrome task are not tried yet.
+**Answer:** Yes. `continue` job `job_9d4fbe3d05334594ad759cb58b1627cf` returned `pong`. `chat` `new` passed on `job_2af2e23ac5774f4c99294617d0c5d32f` and `job_6a5adc529a0244989fde3f4d99830581`. Chrome passed on `job_f28c98066f2f4853a4ea8970be7cb03f`: office Chrome, New Tab, `chrome://newtab/`. `result` also includes window labels.

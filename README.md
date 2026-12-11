@@ -41,7 +41,7 @@ The app has to run in a logged-in desktop session. A Windows service cannot type
 
 The office machine is a Windows laptop with Claude Desktop and Chrome installed. The plan is Pro ($20). Computer use must be on. The screen stays on. VPS websites call this laptop over the internet on port `8787`. A job may run 12 minutes, and each request chooses a new Claude chat or the one already open.
 
-Windows version, the public ISP address, and whether the driver can read Claude's reply are still open. The laptop's Wi-Fi address is `192.168.2.33`. Details are in [docs/questions.md](docs/questions.md).
+The laptop is Windows 11. Its Wi-Fi address is `192.168.2.33` and its public address is `217.7.197.71`. A continue job, a new chat, and a Chrome job have each returned Claude's reply. Details are in [docs/questions.md](docs/questions.md) and [docs/laptop-test.md](docs/laptop-test.md).
 
 ## Run
 

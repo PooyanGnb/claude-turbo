@@ -21,12 +21,12 @@ Recorded from the office laptop on 10 Dec 2026. The account is `REZA\rezad`. The
 | Chrome through the API | Passed. `job_f28c98066f2f4853a4ea8970be7cb03f`, `chat` `new`. Claude used Chrome on your computer, not the built-in browser. The page was New Tab, `chrome://newtab/`. |
 | Health from outside the office | Passed that day. `curl http://217.7.197.71:8787/health` returned `{"status":"ok","driver":"windows"}`. That server build did not require a token. The current build requires `Authorization: Bearer`. Repeat the outside check with the token before treating the public door as proven again. |
 | Logon task starts the server | Passed for the task registered that afternoon. User `REZA\rezad`, `LogonType` `Interactive`. `Start-ScheduledTask` opened a window that listened on `0.0.0.0:8787` with `driver=windows`. Nobody ran `python -m claude_turbo` for that start. |
+| Windows version | Windows 11. The edition, such as Pro or Home, was not copied from `winver`. |
 
 `result` still includes the sidebar and other window labels along with the reply. That did not fail these jobs.
 
 Not run yet, so not passed:
 
-- `winver` (question 1).
 - The Computer use switch was not opened in Settings. The Chrome job shows computer use is working.
 - Phase 3 step 1, the `logged` job and a log line that omits the prompt.
 - Phase 3 step 2, Claude closed, then a job opens it.
@@ -70,7 +70,7 @@ ipconfig
 
 Write the IPv4 address of the Wi-Fi or Ethernet adapter into question 8. Ignore `127.0.0.1`. The router forward for port **8787** must point at that address. The public ISP address is the one the VPS will use later. You can read it on the router's WAN page.
 
-The LAN address, the public address, and the port forward passed. See the table above. `winver` is still open. Computer use was not confirmed from the Settings switch. The Chrome job is the proof that it works.
+The LAN address, the public address, and the port forward passed. See the table above. Windows is 11. Computer use was not confirmed from the Settings switch. The Chrome job is the proof that it works.
 
 ## Install and start
 
@@ -216,7 +216,7 @@ Bring that file back, or paste the four answers into chat.
 
 ## Pass
 
-Phase 0 still needs `winver`. The address, the forward, and computer use through the Chrome job passed.
+Phase 0 passed for the address, the forward, Windows 11, and computer use through the Chrome job. The `winver` edition string was not copied.
 
 Phase 1 passed. The `pong` job, the new-chat jobs, and the Chrome job are in the table at the top.
 

@@ -1,6 +1,6 @@
 # Laptop test for phase 0, phase 1, and phase 3
 
-Phase 1 passed on this laptop on 10 Dec 2026. A continue job, a new chat, and a Chrome job each put Claude's own reply in `result`. A health check from outside the office reached the laptop. On 11 Dec 2026 a reboot brought the server back, and a job opened the closed Microsoft Store Claude and got the reply `started`. The phase 3 checks have passed. The steps below stay as the record of how they were run.
+Phase 1 passed on this laptop on 10 Dec 2026. A continue job, a new chat, and a Chrome job each put Claude's own reply in `result`. A health check from outside the office reached the laptop. On 11 Dec 2026 a reboot brought the server back, and a job opened the closed Microsoft Store Claude and got the reply `started`. The phase 3 checks have passed. The Chrome-tab cleanup check is not run yet. The steps below stay as the record of how they were run.
 
 Run the app in the logged-in desktop session. A Windows service cannot type into Claude. Leave the PowerShell window open while you test. Do not use the mouse or keyboard on that laptop after you send a job. Claude and the driver share the screen.
 
@@ -35,6 +35,7 @@ Not confirmed on screen, and not required for phase 3:
 - The Computer use switch was not opened in Settings. The Chrome job shows computer use is working.
 - `winver` was not copied. The laptop is Windows 11. The edition, Pro or Home, is still unread.
 - The firewall rule still allows every address. The four VPS addresses are not listed yet.
+- Chrome tab cleanup. The steps are at the bottom of this file. Unit tests cover which titles are closed. This laptop has not run that check yet.
 
 ## Get the code onto the laptop
 
@@ -376,3 +377,51 @@ Phase 3 passed on 11 Dec 2026.
 - `job_70acebe95f2d4b29b89700363f938c32` was `running` when the server stopped and is `failed` with `worker restarted while job was running`.
 - After a reboot and logon, health from outside returned `ok` with `driver` `windows` before anyone started Python.
 - A second `.venv\Scripts\python.exe -m claude_turbo` exited because port `8787` was taken, and the task kept serving. Claude then replied `awake`.
+
+## Chrome tabs from the previous chat
+
+Not run on this laptop yet. `chat` `new` closes Chrome tabs that the previous chat opened. Tabs that were already open when this server process handled its first job stay open. `continue` does not close tabs. Chrome is not quit. The first job of a server process only remembers the open tabs.
+
+Close the server window and wait until the new one says `starting claude-turbo` and then `listening`. That clears the tab memory. A server that has already handled a job in this run will not treat the next job as the first one.
+
+Tabs are matched by title, so each page in this check has a different title. In Chrome, open `https://example.com` (title `Example Domain`) and close every other tab. Leave Chrome open.
+
+`$token` is the `api_token` from `config.toml`. Send the jobs from a second PowerShell window. Do not touch the laptop after each post until the server says `listening`. Do not accept Claude's built-in browser.
+
+### 1. First job records the open tab
+
+```powershell
+$body = '{"prompt":"Open a new Chrome tab, leave the Example Domain tab alone, and go to https://www.wikipedia.org. Tell me the page title. Then stop. Do not close any tabs.","return_url":"https://httpbin.org/post","chat":"new"}'
+Invoke-RestMethod http://127.0.0.1:8787/v1/jobs -Method Post -Headers @{ Authorization = "Bearer $token" } -ContentType "application/json" -Body $body
+```
+
+Pass: `status` is `succeeded`. Chrome is still open. Both of these tabs are open, and nothing was closed:
+
+- `Example Domain` at `https://example.com`
+- `Wikipedia` at `https://www.wikipedia.org`
+
+### 2. Continue leaves those tabs open
+
+```powershell
+$body = '{"prompt":"Open another new Chrome tab, leave the existing tabs alone, and go to https://news.ycombinator.com. Tell me the page title. Then stop. Do not close any tabs.","return_url":"https://httpbin.org/post","chat":"continue"}'
+Invoke-RestMethod http://127.0.0.1:8787/v1/jobs -Method Post -Headers @{ Authorization = "Bearer $token" } -ContentType "application/json" -Body $body
+```
+
+Pass: `status` is `succeeded`. Chrome was not quit. All three tabs are still open: `Example Domain`, `Wikipedia`, and `Hacker News`.
+
+### 3. A new chat closes only the tabs the previous chat opened
+
+```powershell
+$body = '{"prompt":"Reply with exactly the word tabs and nothing else.","return_url":"https://httpbin.org/post","chat":"new"}'
+Invoke-RestMethod http://127.0.0.1:8787/v1/jobs -Method Post -Headers @{ Authorization = "Bearer $token" } -ContentType "application/json" -Body $body
+```
+
+Pass when all of these are true:
+
+- `status` is `succeeded` and `result` contains `tabs`.
+- `Example Domain` is still open.
+- `Wikipedia` and `Hacker News` are closed.
+- Chrome is still running.
+- `C:\Users\rezad\claude-turbo\claude-turbo.log` has a line `closed 2 of 2 Chrome tabs from the previous chat`.
+
+If Claude reused the `Example Domain` tab instead of opening a new one, this check does not count. Close the extra tabs, leave only `https://example.com`, restart the server window, and send the three jobs again.

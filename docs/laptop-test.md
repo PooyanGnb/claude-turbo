@@ -1,6 +1,6 @@
 # Laptop test for phase 0, phase 1, and phase 3
 
-Phase 1 passed on this laptop on 10 Dec 2026. A continue job, a new chat, and a Chrome job each put Claude's own reply in `result`. A health check from outside the office reached the laptop. On 11 Dec 2026 a reboot brought the server back, and a job opened the closed Microsoft Store Claude and got the reply `started`. The phase 3 checks have passed. The Chrome-tab cleanup check is not run yet. The steps below stay as the record of how they were run.
+Phase 1 passed on this laptop on 10 Dec 2026. A continue job, a new chat, and a Chrome job each put Claude's own reply in `result`. A health check from outside the office reached the laptop. On 11 Dec 2026 a reboot brought the server back, and a job opened the closed Microsoft Store Claude and got the reply `started`. The phase 3 checks have passed. On 14 Dec 2026 the Chrome-tab cleanup check passed: the current chat closed the tabs it had opened, then a new chat started. The steps below stay as the record of how they were run.
 
 Run the app in the logged-in desktop session. A Windows service cannot type into Claude. Leave the PowerShell window open while you test. Do not use the mouse or keyboard on that laptop after you send a job. Claude and the driver share the screen.
 
@@ -26,6 +26,7 @@ Recorded from the office laptop on 10 Dec 2026. The account is `REZA\rezad`. The
 | Log line | Passed on 11 Dec 2026. `job_dca2c06d870f40658836c9b09da0fc4c` logged `status=succeeded`, `duration=4.0s`, `webhook=ok`. The line does not contain the prompt. |
 | Restart fails the running job | Passed on 11 Dec 2026. `job_70acebe95f2d4b29b89700363f938c32` is `failed` with `worker restarted while job was running`. Claude still finished the turn on screen and showed `later`. |
 | Second copy and a later job | Passed on 11 Dec 2026. `.venv\Scripts\python.exe -m claude_turbo` exited with WinError 10048 because port `8787` was taken. Health stayed `ok` / `windows`. `job_e6d094d46c3f644d88c152ff8d5640ede` was accepted and Claude replied `awake`. |
+| Chrome tabs from the previous chat | Passed on 14 Dec 2026. The current chat was asked to close the tabs it opened. Example Domain stayed open. Wikipedia and Hacker News were closed. Chrome stayed running. The app did not click the tab strip. |
 | Windows version | Windows 11. The edition, such as Pro or Home, was not copied from `winver`. |
 
 `result` still includes the sidebar and other window labels along with the reply. That did not fail these jobs.
@@ -35,7 +36,6 @@ Not confirmed on screen, and not required for phase 3:
 - The Computer use switch was not opened in Settings. The Chrome job shows computer use is working.
 - `winver` was not copied. The laptop is Windows 11. The edition, Pro or Home, is still unread.
 - The firewall rule still allows every address. The four VPS addresses are not listed yet.
-- Chrome tab cleanup. The steps are at the bottom of this file. The current chat is asked to close the tabs it opened. This laptop has not run that check yet.
 
 ## Get the code onto the laptop
 
@@ -380,7 +380,7 @@ Phase 3 passed on 11 Dec 2026.
 
 ## Chrome tabs from the previous chat
 
-Not run on this laptop yet. Before a later `chat` `new`, the current Claude chat is asked to close the Chrome tabs that chat opened. Tabs that were already open when this server process handled its first job stay open. `continue` does not close tabs. Chrome is not quit. The first job of a server process only remembers the open tabs. The app does not click the tab strip itself.
+Passed on 14 Dec 2026. Before a later `chat` `new`, the current Claude chat is asked to close the Chrome tabs that chat opened. Tabs that were already open when this server process handled its first job stay open. `continue` does not close tabs. Chrome is not quit. The first job of a server process only remembers the open tabs. The app does not click the tab strip itself.
 
 Close the server window and wait until the new one says `starting claude-turbo` and then `listening`. That clears the tab memory. A server that has already handled a job in this run will not treat the next job as the first one.
 

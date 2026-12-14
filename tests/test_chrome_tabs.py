@@ -1,6 +1,7 @@
 from claude_turbo.drivers.chrome_tabs import (
     ChromeTabSession,
     apply_chrome_cleanup,
+    close_tabs_prompt,
     next_close_title,
 )
 from collections import Counter
@@ -142,17 +143,25 @@ def test_failed_listing_does_not_forget_the_baseline() -> None:
     assert closed == ["Roster"]
 
 
-def test_driver_closes_previous_tabs_before_a_new_chat() -> None:
+def test_close_tabs_prompt_names_the_tabs_and_refuses_group_delete() -> None:
+    prompt = close_tabs_prompt(["Wikipedia", "Hacker News"])
+    assert "Wikipedia" in prompt
+    assert "Hacker News" in prompt
+    assert "Gruppe löschen" in prompt
+    assert "exactly the word closed" in prompt
+
+
+def test_driver_asks_the_current_chat_before_a_new_chat() -> None:
     driver = WindowsDriver()
     state = {"titles": ["Mail"]}
-    closed: list[str] = []
+    asked: list[str] = []
     driver._read_chrome_tab_titles = lambda: list(state["titles"])
-    driver._close_listed_chrome_tabs = lambda titles: closed.extend(titles) or len(titles)
+    driver._ask_current_chat = lambda prompt: asked.append(prompt)
 
     driver._close_previous_chat_tabs("new")
     state["titles"] = ["Mail", "Roster"]
     driver._close_previous_chat_tabs("continue")
-    assert closed == []
+    assert asked == []
 
     driver._close_previous_chat_tabs("new")
-    assert closed == ["Roster"]
+    assert asked == [close_tabs_prompt(["Roster"])]

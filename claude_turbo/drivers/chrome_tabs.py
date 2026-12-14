@@ -1,8 +1,9 @@
 """Decide which Chrome tabs belong to the previous Claude chat.
 
 A tab is identified by its title. Tabs already open when a chat starts are
-kept. Tabs that appear after that are closed when the next request asks for
-a new chat. `continue` leaves them open. Chrome itself is not quit.
+kept. When the next request asks for a new chat, the current Claude chat is
+asked to close the tabs that appeared after that. `continue` leaves them
+open. Chrome itself is not quit.
 """
 
 from __future__ import annotations
@@ -41,6 +42,20 @@ class ChromeTabSession:
             }
         )
         return extras
+
+
+def close_tabs_prompt(titles: list[str]) -> str:
+    """Ask the current Claude chat to close the tabs it opened."""
+    listed = ", ".join(titles)
+    return (
+        "Close the Chrome tabs this chat opened: "
+        f"{listed}. "
+        "Leave every other tab open. "
+        "Do not click Gruppe löschen or Delete group. "
+        "If that dialog appears, click Abbrechen or Cancel, remove the tab from the group, "
+        "then close the tab. "
+        "When you are done, reply with exactly the word closed."
+    )
 
 
 def next_close_title(open_titles: list[str], pending: list[str]) -> str | None:

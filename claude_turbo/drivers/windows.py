@@ -21,6 +21,7 @@ from claude_turbo.drivers.base import Driver, DriverError
 from claude_turbo.drivers.chrome_tabs import (
     ChromeTabSession,
     apply_chrome_cleanup,
+    close_tabs_prompt,
     next_close_title,
 )
 from claude_turbo.drivers.launch import (
@@ -35,6 +36,7 @@ from claude_turbo.drivers.launch import (
 log = logging.getLogger("claude_turbo.windows")
 
 WINDOW_TITLE_RE = ".*Claude.*"
+CLEANUP_REPLY_SECONDS = 240
 COMPOSER_TYPES = ("Edit", "Document")
 CHROME_TITLE_SUFFIXES = (" - Google Chrome", " - Chrome")
 
@@ -759,15 +761,33 @@ class WindowsDriver(Driver):
                 return None
 
         def close_tabs(titles: list[str]) -> None:
-            log.info("closing Chrome tabs from the previous chat: %s", ", ".join(titles))
-            try:
-                closed = self._close_listed_chrome_tabs(titles)
-            except Exception:
-                log.warning("could not close Chrome tabs from the previous chat", exc_info=True)
-                return
-            log.info("closed %s of %s Chrome tabs from the previous chat", closed, len(titles))
+            prompt = close_tabs_prompt(titles)
+            log.info(
+                "asking the current Claude chat to close Chrome tabs: %s",
+                ", ".join(titles),
+            )
+            self._ask_current_chat(prompt)
 
         apply_chrome_cleanup(self._chrome_tabs, chat, list_tabs, close_tabs)
+
+    def _ask_current_chat(self, prompt: str) -> None:
+        """Paste into the open chat and wait. The next step still starts a new chat."""
+        try:
+            window = self._window()
+            self._before = self._read(window)
+            self._focus_composer(window)
+            _set_clipboard(prompt)
+            window.type_keys("^a", set_foreground=True)
+            window.type_keys("^v", set_foreground=True)
+            window.type_keys("{ENTER}", set_foreground=True)
+            self.wait_for_reply(CLEANUP_REPLY_SECONDS)
+        except DriverError as exc:
+            log.warning("current Claude chat did not finish closing Chrome tabs: %s", exc)
+            return
+        except Exception:
+            log.warning("could not ask Claude to close Chrome tabs", exc_info=True)
+            return
+        log.info("current Claude chat finished the Chrome tab close")
 
     def _read_chrome_tab_titles(self) -> list[str] | None:
         Desktop = _import_desktop()

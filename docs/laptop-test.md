@@ -35,7 +35,7 @@ Not confirmed on screen, and not required for phase 3:
 - The Computer use switch was not opened in Settings. The Chrome job shows computer use is working.
 - `winver` was not copied. The laptop is Windows 11. The edition, Pro or Home, is still unread.
 - The firewall rule still allows every address. The four VPS addresses are not listed yet.
-- Chrome tab cleanup. The steps are at the bottom of this file. Unit tests cover which titles are closed. This laptop has not run that check yet.
+- Chrome tab cleanup. The steps are at the bottom of this file. The current chat is asked to close the tabs it opened. This laptop has not run that check yet.
 
 ## Get the code onto the laptop
 
@@ -177,7 +177,7 @@ Repeat the post with `"chat": "new"` and a prompt such as `Reply with exactly th
 
 Passed on this laptop: `job_2af2e23ac5774f4c99294617d0c5d32f` and `job_6a5adc529a0244989fde3f4d99830581`.
 
-When this server run has already handled a chat, a later `chat` `new` closes the Chrome tabs that chat opened. Tabs that were already open before it stay open. `continue` does not close Chrome tabs. Quit Chrome is not used. The first job of a server run only remembers which tabs were already open.
+When this server run has already handled a chat, a later `chat` `new` asks that Claude chat to close the Chrome tabs it opened, then starts a new chat. Tabs that were already open before it stay open. `continue` does not close Chrome tabs. Quit Chrome is not used. The first job of a server run only remembers which tabs were already open.
 
 ### 4. Chrome, only after a text reply worked
 
@@ -380,7 +380,7 @@ Phase 3 passed on 11 Dec 2026.
 
 ## Chrome tabs from the previous chat
 
-Not run on this laptop yet. `chat` `new` closes Chrome tabs that the previous chat opened. Tabs that were already open when this server process handled its first job stay open. `continue` does not close tabs. Chrome is not quit. The first job of a server process only remembers the open tabs.
+Not run on this laptop yet. Before a later `chat` `new`, the current Claude chat is asked to close the Chrome tabs that chat opened. Tabs that were already open when this server process handled its first job stay open. `continue` does not close tabs. Chrome is not quit. The first job of a server process only remembers the open tabs. The app does not click the tab strip itself.
 
 Close the server window and wait until the new one says `starting claude-turbo` and then `listening`. That clears the tab memory. A server that has already handled a job in this run will not treat the next job as the first one.
 
@@ -422,6 +422,6 @@ Pass when all of these are true:
 - `Example Domain` is still open.
 - `Wikipedia` and `Hacker News` are closed.
 - Chrome is still running.
-- `C:\Users\rezad\claude-turbo\claude-turbo.log` has a line `closed 2 of 2 Chrome tabs from the previous chat`.
+- `C:\Users\rezad\claude-turbo\claude-turbo.log` has a line `asking the current Claude chat to close Chrome tabs:` naming Wikipedia and Hacker News, then `current Claude chat finished the Chrome tab close`.
 
 If Claude reused the `Example Domain` tab instead of opening a new one, this check does not count. Close the extra tabs, leave only `https://example.com`, restart the server window, and send the three jobs again.

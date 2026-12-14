@@ -55,7 +55,7 @@ Idempotency-Key: optional-stable-key
 | `chat` | no | `new` or `continue`. Omitted means `new`. |
 | `metadata` | no | JSON object. Copied into the webhook and the GET body unchanged. Use it for your own id. |
 
-`chat` `new` starts a new Claude chat. It also closes Chrome tabs that the previous chat opened. Tabs that were already open before that chat stay open. `chat` `continue` pastes into the chat already on screen and leaves Chrome tabs alone. One laptop means `continue` follows whatever chat is open, which is the previous job when jobs run one after another.
+`chat` `new` asks the current Claude chat to close the Chrome tabs that chat opened, then starts a new Claude chat. Tabs that were already open before that chat stay open. `chat` `continue` pastes into the chat already on screen and leaves Chrome tabs alone. One laptop means `continue` follows whatever chat is open, which is the previous job when jobs run one after another.
 
 `202 Accepted` means the job is queued. It is not the reply.
 

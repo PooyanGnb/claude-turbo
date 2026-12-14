@@ -7,6 +7,7 @@ from collections import Counter
 
 from claude_turbo.drivers.windows import (
     WindowsDriver,
+    _abbrechen_point,
     _cancel_near,
     _clean_chrome_title,
     _give_up_on_tab,
@@ -16,6 +17,7 @@ from claude_turbo.drivers.windows import (
     _is_group_delete_prompt,
     _is_remove_from_group_name,
     _is_tab_close_name,
+    _tab_close_point,
 )
 
 
@@ -78,6 +80,15 @@ def test_group_dialog_cancel_is_abbrechen_not_delete() -> None:
 def test_chrome_title_suffix_is_removed() -> None:
     assert _clean_chrome_title("Roster - Google Chrome") == "Roster"
     assert _clean_chrome_title("Roster - Chrome") == "Roster"
+
+
+def test_abbrechen_is_to_the_right_of_gruppe_loeschen() -> None:
+    x, y = _abbrechen_point(400, 300, 520, 332)
+    assert x > 520
+    assert y == 316
+    close_x, close_y = _tab_close_point(100, 20, 240, 48)
+    assert close_x < 240
+    assert close_y == 34
 
 
 def test_a_tab_that_will_not_close_is_skipped_after_two_tries() -> None:

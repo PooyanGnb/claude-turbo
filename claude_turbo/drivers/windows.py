@@ -219,9 +219,18 @@ def _group_delete_prompts(window) -> list:
     return found
 
 
+def _abbrechen_point(left: int, top: int, right: int, bottom: int) -> tuple[int, int]:
+    """Click Abbrechen, which is the button to the right of Gruppe löschen."""
+    return right + 72, (top + bottom) // 2
+
+
+def _tab_close_point(left: int, top: int, right: int, bottom: int) -> tuple[int, int]:
+    """The X on the right edge of a Chrome tab."""
+    return right - 16, (top + bottom) // 2
+
+
 def _dismiss_group_delete_dialog(windows) -> bool:
     """Click Abbrechen. Do not click Gruppe löschen."""
-    dismissed = False
     for window in windows:
         prompts = _group_delete_prompts(window)
         if not prompts:
@@ -234,18 +243,23 @@ def _dismiss_group_delete_dialog(windows) -> bool:
         try:
             if cancel is not None:
                 cancel.click_input()
+                log.info("clicked Abbrechen on the Chrome delete-group dialog")
             else:
                 exact = [item for item in prompts if _is_group_delete_button(_window_title(item))]
                 if not exact:
                     continue
-                exact[0].parent().type_keys("{ESC}")
+                rect = exact[0].rectangle()
+                x, y = _abbrechen_point(rect.left, rect.top, rect.right, rect.bottom)
+                from pywinauto import mouse
+
+                mouse.click(button="left", coords=(x, y))
+                log.info("clicked Abbrechen beside Gruppe löschen")
         except Exception:
-            log.warning("could not dismiss the Chrome delete-group dialog", exc_info=True)
+            log.warning("could not click Abbrechen on the Chrome delete-group dialog", exc_info=True)
             continue
-        log.info("dismissed the Chrome delete-group dialog")
-        dismissed = True
         time.sleep(0.3)
-    return dismissed
+        return True
+    return False
 
 
 def _tap_escape() -> None:
@@ -273,12 +287,13 @@ def _send_escape(window) -> None:
 
 
 def _cancel_group_delete_dialog() -> None:
-    """Dismiss the synced-group dialog even when the buttons are invisible to UI Automation."""
-    found = _dismiss_group_delete_dialog(_windows_for_dialog())
+    """Click Abbrechen. Escape is only the fallback, and it does not close the tab."""
+    if _dismiss_group_delete_dialog(_dialog_search_windows()):
+        time.sleep(0.2)
+        return
     for window in _chrome_window_list():
         _send_escape(window)
-    if not found:
-        log.info("sent Escape to Chrome before closing a tab")
+    log.info("sent Escape to Chrome because Abbrechen was not clicked")
     time.sleep(0.25)
 
 
@@ -391,6 +406,52 @@ def _click_remove_from_group(menu_windows, chrome_windows) -> bool:
     return True
 
 
+def _click_tab_close(tab) -> None:
+    """Tap the tab's X. Ctrl+W on the last grouped tab only opens the dialog."""
+    try:
+        for child in list(tab.descendants())[:40]:
+            if not _is_tab_close_name(_window_title(child)):
+                continue
+            child.click_input()
+            log.info("clicked the Chrome tab close button")
+            return
+    except Exception:
+        pass
+    rect = tab.rectangle()
+    left, top, right, bottom = rect.left, rect.top, rect.right, rect.bottom
+    if right - left < 20 or bottom - top < 8:
+        return
+    from pywinauto import mouse
+
+    mid_y = (top + bottom) // 2
+    mouse.move(coords=((left + right) // 2, mid_y))
+    time.sleep(0.15)
+    x, y = _tab_close_point(left, top, right, bottom)
+    mouse.click(button="left", coords=(x, y))
+    log.info("clicked the Chrome tab close button")
+
+
+def _drag_tab_out_of_group(window, tab) -> None:
+    rect = tab.rectangle()
+    left, top, right, bottom = rect.left, rect.top, rect.right, rect.bottom
+    if right - left < 10 or bottom - top < 10:
+        return
+    start_x = (left + right) // 2
+    y = (top + bottom) // 2
+    try:
+        bounds = window.rectangle()
+        end_x = min(start_x + 220, bounds.right - 40)
+        if end_x - start_x < 80:
+            end_x = max(bounds.left + 40, start_x - 220)
+    except Exception:
+        end_x = start_x + 220
+    from pywinauto import mouse
+
+    mouse.press(button="left", coords=(start_x, y))
+    mouse.move(coords=(end_x, y))
+    mouse.release(button="left", coords=(end_x, y))
+
+
 def _open_tab_menu(tab) -> bool:
     try:
         tab.right_click_input()
@@ -410,9 +471,15 @@ def _chrome_window_list() -> list:
     return _chrome_windows(Desktop(backend="uia"))
 
 
+def _dialog_search_windows() -> list:
+    """Owned Chrome popups first. The delete-group dialog is not in EnumWindows."""
+    chrome = _chrome_window_list()
+    return [*_menu_popups(chrome), *chrome]
+
+
 def _windows_for_dialog() -> list:
     """Chrome windows, plus a top-level window whose title is the delete-group prompt."""
-    chrome = _chrome_window_list()
+    chrome = _dialog_search_windows()
     Desktop = _import_desktop()
     try:
         others = Desktop(backend="uia").windows()
@@ -769,14 +836,26 @@ class WindowsDriver(Driver):
         window, tab = _find_tab(_chrome_window_list(), title)
         if tab is None:
             return True
-        _close_one_tab(window, tab)
-        time.sleep(0.3)
+        _click_tab_close(tab)
+        time.sleep(0.45)
         if self._tab_is_gone(title, before):
             return True
         _cancel_group_delete_dialog()
-        _release_tab_from_group(title)
+        if not _release_tab_from_group(title):
+            window, tab = _find_tab(_chrome_window_list(), title)
+            if tab is not None:
+                try:
+                    _drag_tab_out_of_group(window, tab)
+                    log.info("dragged Chrome tab out of its group: %s", title)
+                except Exception:
+                    log.warning("could not drag the Chrome tab out of its group", exc_info=True)
+                time.sleep(0.3)
         window, tab = _find_tab(_chrome_window_list(), title)
         if tab is None:
+            return True
+        _click_tab_close(tab)
+        time.sleep(0.35)
+        if self._tab_is_gone(title, before):
             return True
         _close_one_tab(window, tab)
         time.sleep(0.3)

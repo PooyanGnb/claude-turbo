@@ -56,8 +56,10 @@ def test_synced_group_prompt_is_not_treated_as_a_normal_close() -> None:
     assert _is_dialog_cancel_name("Abbrechen")
     assert not _is_dialog_cancel_name("Gruppe löschen")
     assert _is_remove_from_group_name("Aus Gruppe entfernen")
+    assert _is_remove_from_group_name("Tab aus Gruppe entfernen")
     assert _is_remove_from_group_name("Remove from group")
     assert not _is_remove_from_group_name("Gruppe löschen")
+    assert not _is_remove_from_group_name("Tab schließen und Gruppe löschen?")
 
 
 def test_group_dialog_cancel_is_abbrechen_not_delete() -> None:

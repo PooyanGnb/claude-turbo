@@ -3,10 +3,13 @@ from claude_turbo.drivers.chrome_tabs import (
     apply_chrome_cleanup,
     next_close_title,
 )
+from collections import Counter
+
 from claude_turbo.drivers.windows import (
     WindowsDriver,
     _cancel_near,
     _clean_chrome_title,
+    _give_up_on_tab,
     _is_chrome_exe,
     _is_dialog_cancel_name,
     _is_group_delete_button,
@@ -75,6 +78,16 @@ def test_group_dialog_cancel_is_abbrechen_not_delete() -> None:
 def test_chrome_title_suffix_is_removed() -> None:
     assert _clean_chrome_title("Roster - Google Chrome") == "Roster"
     assert _clean_chrome_title("Roster - Chrome") == "Roster"
+
+
+def test_a_tab_that_will_not_close_is_skipped_after_two_tries() -> None:
+    pending = Counter({"Hacker News": 1, "Wikipedia": 1})
+    fails: Counter[str] = Counter()
+    assert _give_up_on_tab(pending, fails, "Hacker News") is False
+    assert pending["Hacker News"] == 1
+    assert _give_up_on_tab(pending, fails, "Hacker News") is True
+    assert pending["Hacker News"] == 0
+    assert pending["Wikipedia"] == 1
 
 
 def test_next_close_picks_the_newest_remaining_tab() -> None:

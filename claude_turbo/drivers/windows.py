@@ -313,24 +313,73 @@ def _consider_menu_element(element, labels: list[str], candidates: list) -> None
         candidates.append(element)
 
 
+_REMOVE_FROM_GROUP_RE = ".*(Aus Gruppe entfernen|Aus der Gruppe entfernen|Remove from group).*"
+
+
+def _visible_process_hwnds(pid: int) -> list[int]:
+    """Top-level windows for a process, including menus EnumWindows skips."""
+    import win32con
+    import win32gui
+    import win32process
+
+    hwnds = []
+    seen: set[int] = set()
+    hwnd = win32gui.GetTopWindow(None)
+    while hwnd and hwnd not in seen:
+        seen.add(hwnd)
+        if win32gui.IsWindowVisible(hwnd):
+            try:
+                _, window_pid = win32process.GetWindowThreadProcessId(hwnd)
+            except Exception:
+                window_pid = 0
+            if window_pid == pid:
+                hwnds.append(hwnd)
+        hwnd = win32gui.GetWindow(hwnd, win32con.GW_HWNDNEXT)
+    return hwnds
+
+
+def _window_by_handle(hwnd: int):
+    Desktop = _import_desktop()
+    try:
+        spec = Desktop(backend="uia").window(handle=hwnd)
+        if spec.exists(timeout=0):
+            return spec
+    except Exception:
+        return None
+    return None
+
+
+def _menu_popups(chrome_windows) -> list:
+    popups = []
+    main_hwnds: set[int] = set()
+    for window in chrome_windows:
+        try:
+            main_hwnds.add(int(window.handle))
+            pid = int(window.element_info.process_id)
+        except Exception:
+            continue
+        for hwnd in _visible_process_hwnds(pid):
+            if hwnd in main_hwnds:
+                continue
+            wrapped = _window_by_handle(hwnd)
+            if wrapped is not None:
+                popups.append(wrapped)
+    return popups
+
+
+def _named_descendants(window, title_re: str) -> list:
+    try:
+        return list(window.descendants(title_re=title_re))
+    except Exception:
+        return []
+
+
 def _click_remove_from_group(menu_windows, chrome_windows) -> bool:
     candidates = []
     labels = []
-    for window in menu_windows:
-        try:
-            elements = list(window.descendants())[:120]
-        except Exception:
-            elements = []
-        for element in elements:
+    for window in [*menu_windows, *chrome_windows]:
+        for element in _named_descendants(window, _REMOVE_FROM_GROUP_RE):
             _consider_menu_element(element, labels, candidates)
-    for window in chrome_windows:
-        for control_type in ("MenuItem", "ListItem"):
-            try:
-                elements = window.descendants(control_type=control_type)
-            except Exception:
-                continue
-            for element in elements:
-                _consider_menu_element(element, labels, candidates)
     if not candidates:
         log.warning("Chrome tab menu items: %s", ", ".join(labels[:30]))
         return False
@@ -354,28 +403,6 @@ def _open_tab_menu(tab) -> bool:
         return True
     except Exception:
         return False
-
-
-def _drag_tab_out_of_group(window, tab) -> None:
-    """Move the tab along the strip so Chrome drops it outside the group."""
-    rect = tab.rectangle()
-    left, top, right, bottom = rect.left, rect.top, rect.right, rect.bottom
-    if right - left < 10 or bottom - top < 10:
-        return
-    start_x = (left + right) // 2
-    y = (top + bottom) // 2
-    try:
-        bounds = window.rectangle()
-        end_x = min(start_x + 240, bounds.right - 40)
-        if end_x - start_x < 80:
-            end_x = max(bounds.left + 40, start_x - 240)
-    except Exception:
-        end_x = start_x + 240
-    from pywinauto import mouse
-
-    mouse.press(button="left", coords=(start_x, y))
-    mouse.move(coords=(end_x, y))
-    mouse.release(button="left", coords=(end_x, y))
 
 
 def _chrome_window_list() -> list:
@@ -417,6 +444,7 @@ def _release_tab_from_group(title: str) -> bool:
     time.sleep(0.45)
     before_keys = {_runtime_key(item) for item in before}
     fresh = [item for item in _desktop_windows() if _runtime_key(item) not in before_keys]
+    fresh.extend(_menu_popups(windows))
     if not _click_remove_from_group(fresh, windows):
         log.warning("Chrome tab menu had no Remove from group item for %s", title)
         _send_escape(window)
@@ -427,30 +455,25 @@ def _release_tab_from_group(title: str) -> bool:
 
 
 def _close_one_tab(window, tab) -> bool:
+    """Select the tab and press Ctrl+W. The X click was missing and leaving the tab open."""
     _restore_window(window)
     try:
         window.set_focus()
-    except Exception:
-        pass
-    try:
-        controls = tab.descendants()
-    except Exception:
-        controls = []
-    for child in list(controls)[:40]:
-        if not _is_tab_close_name(_window_title(child)):
-            continue
-        try:
-            child.click_input()
-            return True
-        except Exception:
-            break
-    try:
         tab.click_input()
-        window.set_focus()
         window.type_keys("^w", set_foreground=True)
         return True
     except Exception:
+        log.warning("could not press Ctrl+W on a Chrome tab", exc_info=True)
         return False
+
+
+def _give_up_on_tab(pending, fails, title: str, limit: int = 2) -> bool:
+    """Count a failed close. True when this title should be left for the next one."""
+    fails[title] += 1
+    if fails[title] < limit:
+        return False
+    pending[title] = 0
+    return True
 
 
 def _process_image(pid: int) -> str:
@@ -703,66 +726,67 @@ class WindowsDriver(Driver):
         from collections import Counter
 
         pending = Counter(titles)
+        fails: Counter[str] = Counter()
         closed = 0
-        attempts = sum(pending.values()) * 2
-        for _ in range(max(attempts, 1)):
+        attempts = max(sum(pending.values()) * 3, 1)
+        for _ in range(attempts):
             if sum(pending.values()) <= 0:
                 break
-            if not self._close_one_pending_tab(pending):
-                break
-            closed += 1
-            time.sleep(0.3)
+            result = self._close_one_pending_tab(pending, fails)
+            if result == "closed":
+                closed += 1
+                time.sleep(0.2)
+                continue
+            if result == "next":
+                continue
+            break
         return closed
 
-    def _close_one_pending_tab(self, pending) -> bool:
-        _cancel_group_delete_dialog()
+    def _close_one_pending_tab(self, pending, fails) -> str:
+        saw_target = False
         for window in _chrome_window_list():
             _restore_window(window)
-            tabs = _tab_items(window)
-            titles_now = [_clean_chrome_title(_window_title(tab)) for tab in tabs]
+            titles_now = [
+                _clean_chrome_title(_window_title(tab)) for tab in _tab_items(window)
+            ]
             target = next_close_title(titles_now, list(pending.elements()))
             if target is None:
                 continue
-            for tab, title in reversed(list(zip(tabs, titles_now))):
-                if title != target:
-                    continue
-                before = titles_now.count(title)
-                _release_tab_from_group(title)
-                window, tab = _find_tab(_chrome_window_list(), title)
-                if tab is None:
-                    pending[title] -= 1
-                    return True
-                if not _close_one_tab(window, tab):
-                    _cancel_group_delete_dialog()
-                    return False
-                time.sleep(0.25)
-                if _open_tab_count(window, title) < before:
-                    pending[title] -= 1
-                    return True
-                _cancel_group_delete_dialog()
-                window, tab = _find_tab(_chrome_window_list(), title)
-                if tab is not None:
-                    try:
-                        _drag_tab_out_of_group(window, tab)
-                        log.info("dragged Chrome tab out of its group: %s", title)
-                    except Exception:
-                        log.warning(
-                            "could not drag the Chrome tab out of its group",
-                            exc_info=True,
-                        )
-                    time.sleep(0.3)
-                    window, tab = _find_tab(_chrome_window_list(), title)
-                    if tab is None:
-                        pending[title] -= 1
-                        return True
-                    if _close_one_tab(window, tab):
-                        time.sleep(0.25)
-                        if _open_tab_count(window, title) < before:
-                            pending[title] -= 1
-                            return True
-                _cancel_group_delete_dialog()
-                return False
-        return False
+            saw_target = True
+            before = titles_now.count(target)
+            if self._close_title(target, before):
+                pending[target] -= 1
+                fails[target] = 0
+                return "closed"
+            if _give_up_on_tab(pending, fails, target):
+                log.warning("left Chrome tab open: %s", target)
+            return "next"
+        if saw_target:
+            return "next"
+        return "stuck"
+
+    def _close_title(self, title: str, before: int) -> bool:
+        window, tab = _find_tab(_chrome_window_list(), title)
+        if tab is None:
+            return True
+        _close_one_tab(window, tab)
+        time.sleep(0.3)
+        if self._tab_is_gone(title, before):
+            return True
+        _cancel_group_delete_dialog()
+        _release_tab_from_group(title)
+        window, tab = _find_tab(_chrome_window_list(), title)
+        if tab is None:
+            return True
+        _close_one_tab(window, tab)
+        time.sleep(0.3)
+        return self._tab_is_gone(title, before)
+
+    def _tab_is_gone(self, title: str, before: int) -> bool:
+        window, tab = _find_tab(_chrome_window_list(), title)
+        if tab is None:
+            return True
+        return _open_tab_count(window, title) < before
 
     def _require_windows(self) -> None:
         if sys.platform != "win32":

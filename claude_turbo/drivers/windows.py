@@ -288,33 +288,78 @@ def _store_app_ids() -> list[str]:
     return [line.strip() for line in completed.stdout.splitlines() if line.strip()]
 
 
+_DEFER_CONTROL_TYPES = {"Document", "List", "DataGrid", "Table"}
+
+
 def _name_is_new_chat(name: str) -> bool:
     cleaned = " ".join(name.replace("+", " ").split()).casefold()
     return cleaned in {"new chat", "new task"}
 
 
-def _find_new_chat(window, limit: int = 500):
-    """Breadth-first search so a deep Electron tree cannot stall the job."""
+def _name_is_show_sidebar(name: str) -> bool:
+    cleaned = " ".join(name.split()).casefold()
+    return cleaned in {"show sidebar", "seitenleiste anzeigen"}
+
+
+def _control_type(element) -> str:
+    try:
+        return element.element_info.control_type or ""
+    except Exception:
+        return ""
+
+
+def _walk_controls(window, limit: int = 5000):
+    """Visit controls, leaving the message transcript until the toolbar is done.
+
+    Text nodes are skipped so a long chat cannot use up the search budget.
+    """
     queue = [window]
+    deferred = []
     seen = 0
-    while queue and seen < limit:
+    while (queue or deferred) and seen < limit:
+        if not queue:
+            queue.append(deferred.pop(0))
         current = queue.pop(0)
         try:
             children = current.children()
         except Exception:
             continue
         for child in children:
-            seen += 1
-            queue.append(child)
-            try:
-                name = child.window_text() or ""
-            except Exception:
+            if _control_type(child) == "Text":
                 continue
-            if _name_is_new_chat(name):
-                return child
+            seen += 1
+            yield child
+            if _control_type(child) in _DEFER_CONTROL_TYPES:
+                deferred.append(child)
+            else:
+                queue.append(child)
             if seen >= limit:
                 break
+
+
+def _find_named(window, predicate, limit: int = 5000):
+    for child in _walk_controls(window, limit):
+        if predicate(_window_title(child)):
+            return child
     return None
+
+
+def _find_new_chat(window, limit: int = 5000):
+    return _find_named(window, _name_is_new_chat, limit)
+
+
+def _interactive_names(window, limit: int = 30) -> list[str]:
+    names = []
+    for child in _walk_controls(window):
+        if _control_type(child) not in {"Button", "Hyperlink"}:
+            continue
+        name = " ".join(_window_title(child).split())
+        if not name:
+            continue
+        names.append(name)
+        if len(names) >= limit:
+            break
+    return names
 
 
 def next_stable_count(before: str, previous: str, current: str, stable_count: int) -> int:
@@ -552,6 +597,16 @@ class WindowsDriver(Driver):
     def _start_new_chat(self, window) -> None:
         target = _find_new_chat(window)
         if target is None:
+            sidebar = _find_named(window, _name_is_show_sidebar)
+            if sidebar is not None:
+                sidebar.click_input()
+                time.sleep(0.4)
+                target = _find_new_chat(self._window())
+        if target is None:
+            log.warning(
+                "new chat control was not found; saw %s",
+                ", ".join(_interactive_names(window)),
+            )
             raise DriverError("could not start a new Claude chat")
         target.click_input()
         time.sleep(0.4)

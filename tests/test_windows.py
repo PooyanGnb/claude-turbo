@@ -6,8 +6,10 @@ from claude_turbo.drivers import build_driver
 from claude_turbo.drivers.base import DriverError
 from claude_turbo.drivers.windows import (
     WindowsDriver,
+    _find_new_chat,
     _is_claude_exe,
     _name_is_new_chat,
+    _name_is_show_sidebar,
     next_stable_count,
 )
 
@@ -26,12 +28,36 @@ def test_claude_exe_name() -> None:
     assert not _is_claude_exe(r"C:\Windows\System32\notepad.exe")
 
 
+class _Node:
+    def __init__(self, name: str, kind: str, children: list | None = None) -> None:
+        self._name = name
+        self._children = children or []
+        self.element_info = type("Info", (), {"control_type": kind})()
+
+    def window_text(self) -> str:
+        return self._name
+
+    def children(self) -> list:
+        return list(self._children)
+
+
 def test_new_chat_label() -> None:
     assert _name_is_new_chat("New chat")
     assert _name_is_new_chat("+ New chat")
     assert _name_is_new_chat("New task")
     assert not _name_is_new_chat("Pong test")
     assert not _name_is_new_chat("Claude responded: pong")
+    assert _name_is_show_sidebar("Show sidebar")
+    assert not _name_is_show_sidebar("Hide sidebar")
+
+
+def test_new_chat_hyperlink_is_found_before_a_long_transcript() -> None:
+    messages = [_Node(f"message {index}", "Group") for index in range(600)]
+    document = _Node("chat", "Document", messages)
+    link = _Node("New chat", "Hyperlink")
+    toolbar = _Node("toolbar", "Pane", [_Node("Back", "Button"), link])
+    window = _Node("Claude", "Window", [document, toolbar])
+    assert _find_new_chat(window, limit=500) is link
 
 
 def test_windows_driver_refuses_other_platforms() -> None:

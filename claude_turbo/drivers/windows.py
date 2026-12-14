@@ -120,6 +120,14 @@ def _chrome_windows(desktop) -> list:
     return found
 
 
+def _open_tab_count(window, title: str) -> int:
+    return sum(
+        1
+        for item in _tab_items(window)
+        if _clean_chrome_title(_window_title(item)) == title
+    )
+
+
 def _tab_items(window, limit: int = 300) -> list:
     try:
         tabs = window.descendants(control_type="TabItem")
@@ -136,62 +144,183 @@ def _restore_window(window) -> None:
         return
 
 
-def _chrome_descendant_titles(window, limit: int = 250) -> list[str]:
+def _is_dialog_cancel_name(name: str) -> bool:
+    cleaned = " ".join(name.replace("&", " ").split()).casefold()
+    return cleaned in {"abbrechen", "cancel"}
+
+
+def _is_group_delete_button(name: str) -> bool:
+    """The confirm button. Clicking it deletes the group from every signed-in device."""
+    cleaned = " ".join(name.split()).casefold()
+    return cleaned in {"gruppe löschen", "gruppe loschen", "delete group"}
+
+
+def _safe_children(element, limit: int = 40) -> list:
     try:
-        elements = list(window.descendants())[:limit]
+        children = list(element.children())
     except Exception:
         return []
-    return [_window_title(element) for element in elements]
+    if len(children) > limit:
+        return []
+    return children
 
 
-def _dismiss_group_delete_dialog(windows) -> None:
-    """Press Escape. Do not click Delete group; that removes it from every signed-in device."""
-    for window in windows:
-        if not any(_is_group_delete_prompt(title) for title in _chrome_descendant_titles(window)):
+def _find_cancel_within(root, depth: int = 3):
+    queue = [(root, 0)]
+    while queue:
+        node, level = queue.pop(0)
+        if level > 0 and _is_dialog_cancel_name(_window_title(node)):
+            return node
+        if level >= depth:
             continue
+        for child in _safe_children(node):
+            queue.append((child, level + 1))
+    return None
+
+
+def _cancel_near(element, levels: int = 6):
+    """The Abbrechen button in this dialog. Never the Gruppe löschen button."""
+    current = element
+    for _ in range(levels):
+        found = _find_cancel_within(current)
+        if found is not None:
+            return found
         try:
-            window.type_keys("{ESC}", set_foreground=True)
+            parent = current.parent()
+        except Exception:
+            return None
+        if parent is None:
+            return None
+        current = parent
+    return None
+
+
+def _group_delete_prompts(window) -> list:
+    found = []
+    if _is_group_delete_prompt(_window_title(window)):
+        found.append(window)
+    try:
+        matches = window.descendants(
+            title_re=".*(Gruppe löschen|Gruppe loschen|Delete group).*"
+        )
+    except Exception:
+        return found
+    for element in matches:
+        if _is_group_delete_prompt(_window_title(element)):
+            found.append(element)
+    found.sort(key=lambda item: len(_window_title(item)))
+    return found
+
+
+def _dismiss_group_delete_dialog(windows) -> bool:
+    """Click Abbrechen. Do not click Gruppe löschen."""
+    dismissed = False
+    for window in windows:
+        prompts = _group_delete_prompts(window)
+        if not prompts:
+            continue
+        cancel = None
+        for prompt in prompts:
+            cancel = _cancel_near(prompt)
+            if cancel is not None:
+                break
+        try:
+            if cancel is not None:
+                cancel.click_input()
+            else:
+                exact = [item for item in prompts if _is_group_delete_button(_window_title(item))]
+                if not exact:
+                    continue
+                exact[0].parent().type_keys("{ESC}")
+        except Exception:
+            log.warning("could not dismiss the Chrome delete-group dialog", exc_info=True)
+            continue
+        log.info("dismissed the Chrome delete-group dialog")
+        dismissed = True
+        time.sleep(0.3)
+    return dismissed
+
+
+def _click_remove_from_group(windows) -> bool:
+    candidates = []
+    for window in windows:
+        try:
+            matches = window.descendants(
+                title_re=".*(Aus Gruppe entfernen|Remove from group).*"
+            )
         except Exception:
             continue
-        time.sleep(0.2)
-        return
+        for element in matches:
+            if _is_remove_from_group_name(_window_title(element)):
+                candidates.append(element)
+    if not candidates:
+        return False
+    candidates.sort(key=lambda item: len(_window_title(item)))
+    try:
+        candidates[0].click_input()
+    except Exception:
+        return False
+    return True
 
 
-def _click_menu_item(windows, predicate) -> bool:
-    for window in windows:
-        try:
-            elements = list(window.descendants())[:250]
-        except Exception:
-            continue
-        for element in elements:
-            if not predicate(_window_title(element)):
-                continue
-            try:
-                element.click_input()
-                return True
-            except Exception:
-                continue
-    return False
-
-
-def _release_tab_from_group(window, tab) -> bool:
+def _chrome_window_list() -> list:
     Desktop = _import_desktop()
-    windows = _chrome_windows(Desktop(backend="uia")) or [window]
-    _dismiss_group_delete_dialog(windows)
+    return _chrome_windows(Desktop(backend="uia"))
+
+
+def _windows_for_dialog() -> list:
+    """Chrome windows, plus a top-level window whose title is the delete-group prompt."""
+    chrome = _chrome_window_list()
+    Desktop = _import_desktop()
+    try:
+        others = Desktop(backend="uia").windows()
+    except Exception:
+        return chrome
+    extra = [window for window in others if _is_group_delete_prompt(_window_title(window))]
+    return [*chrome, *extra]
+
+
+def _find_tab(windows, title: str):
+    found = (None, None)
+    for window in windows:
+        for tab in _tab_items(window):
+            if _clean_chrome_title(_window_title(tab)) == title:
+                found = (window, tab)
+    return found
+
+
+def _release_tab_from_group(title: str) -> bool:
+    _dismiss_group_delete_dialog(_windows_for_dialog())
+    time.sleep(0.2)
+    windows = _chrome_window_list()
+    window, tab = _find_tab(windows, title)
+    if tab is None:
+        return False
     try:
         tab.right_click_input()
     except Exception:
-        return False
-    time.sleep(0.3)
-    windows = _chrome_windows(Desktop(backend="uia")) or [window]
-    clicked = _click_menu_item(windows, _is_remove_from_group_name)
-    if not clicked:
+        try:
+            tab.click_input()
+            tab.type_keys("+{F10}")
+        except Exception:
+            log.warning("could not open the Chrome tab menu for %s", title, exc_info=True)
+            return False
+    time.sleep(0.4)
+    Desktop = _import_desktop()
+    try:
+        menu_windows = Desktop(backend="uia").windows()
+    except Exception:
+        menu_windows = []
+    if not _click_remove_from_group([*menu_windows, *windows]):
+        log.warning("Chrome tab menu had no Remove from group item for %s", title)
         try:
             window.type_keys("{ESC}")
         except Exception:
             pass
-    time.sleep(0.2)
-    return clicked
+        return False
+    log.info("removed Chrome tab from its group: %s", title)
+    time.sleep(0.3)
+    return True
 
 
 def _close_one_tab(window, tab) -> bool:
@@ -483,6 +612,7 @@ class WindowsDriver(Driver):
         return closed
 
     def _close_one_pending_tab(self, pending) -> bool:
+        _dismiss_group_delete_dialog(_windows_for_dialog())
         Desktop = _import_desktop()
         for window in _chrome_windows(Desktop(backend="uia")):
             _restore_window(window)
@@ -498,27 +628,23 @@ class WindowsDriver(Driver):
                 if not _close_one_tab(window, tab):
                     return False
                 time.sleep(0.2)
-                after = sum(
-                    1
-                    for item in _tab_items(window)
-                    if _clean_chrome_title(_window_title(item)) == title
-                )
+                after = _open_tab_count(window, title)
                 if after < before:
                     pending[title] -= 1
                     return True
-                if not _release_tab_from_group(window, tab):
+                if not _release_tab_from_group(title):
+                    _dismiss_group_delete_dialog(_windows_for_dialog())
                     return False
-                if not _close_one_tab(window, tab):
+                fresh = _chrome_window_list()
+                window, tab = _find_tab(fresh, title)
+                if tab is None or not _close_one_tab(window, tab):
                     return False
                 time.sleep(0.2)
-                after = sum(
-                    1
-                    for item in _tab_items(window)
-                    if _clean_chrome_title(_window_title(item)) == title
-                )
+                after = _open_tab_count(window, title)
                 if after < before:
                     pending[title] -= 1
                     return True
+                _dismiss_group_delete_dialog(_windows_for_dialog())
                 return False
         return False
 

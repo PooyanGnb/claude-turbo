@@ -5,8 +5,11 @@ from claude_turbo.drivers.chrome_tabs import (
 )
 from claude_turbo.drivers.windows import (
     WindowsDriver,
+    _cancel_near,
     _clean_chrome_title,
     _is_chrome_exe,
+    _is_dialog_cancel_name,
+    _is_group_delete_button,
     _is_group_delete_prompt,
     _is_remove_from_group_name,
     _is_tab_close_name,
@@ -26,13 +29,45 @@ def test_tab_close_name_accepts_english_and_german() -> None:
     assert not _is_tab_close_name("Beispieldomäne")
 
 
+class _DialogNode:
+    def __init__(self, name: str, children: list | None = None) -> None:
+        self._name = name
+        self._children = children or []
+        self._parent = None
+        for child in self._children:
+            child._parent = self
+
+    def window_text(self) -> str:
+        return self._name
+
+    def children(self) -> list:
+        return list(self._children)
+
+    def parent(self):
+        return self._parent
+
+
 def test_synced_group_prompt_is_not_treated_as_a_normal_close() -> None:
     assert _is_group_delete_prompt("Tab schließen und Gruppe löschen?")
     assert _is_group_delete_prompt("Close tab and delete group?")
     assert not _is_group_delete_prompt("Wikipedia")
+    assert _is_group_delete_button("Gruppe löschen")
+    assert not _is_group_delete_button("Tab schließen und Gruppe löschen?")
+    assert _is_dialog_cancel_name("Abbrechen")
+    assert not _is_dialog_cancel_name("Gruppe löschen")
     assert _is_remove_from_group_name("Aus Gruppe entfernen")
     assert _is_remove_from_group_name("Remove from group")
     assert not _is_remove_from_group_name("Gruppe löschen")
+
+
+def test_group_dialog_cancel_is_abbrechen_not_delete() -> None:
+    delete = _DialogNode("Gruppe löschen")
+    cancel = _DialogNode("Abbrechen")
+    row = _DialogNode("", [delete, cancel])
+    title = _DialogNode("Tab schließen und Gruppe löschen?")
+    _DialogNode("", [title, _DialogNode("Nicht mehr fragen"), row])
+    assert _cancel_near(title) is cancel
+    assert _cancel_near(delete) is cancel
 
 
 def test_chrome_title_suffix_is_removed() -> None:

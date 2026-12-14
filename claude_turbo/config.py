@@ -26,6 +26,7 @@ class Settings:
     log_prompts: bool
     claude_path: str
     log_file: str = "claude-turbo.log"
+    request_log: str = "claude-turbo-requests.log"
 
 
 class ReturnUrlError(ValueError):
@@ -82,6 +83,11 @@ def load_config(path: Path) -> Settings:
         raise SystemExit("log_file must be a string")
     log_file = log_file.strip() or "claude-turbo.log"
 
+    request_log = raw.get("request_log", "claude-turbo-requests.log")
+    if not isinstance(request_log, str):
+        raise SystemExit("request_log must be a string")
+    request_log = request_log.strip()
+
     return Settings(
         host=str(raw.get("host", "0.0.0.0")),
         port=port,
@@ -94,6 +100,7 @@ def load_config(path: Path) -> Settings:
         log_prompts=log_prompts,
         claude_path=str(raw.get("claude_path", "")).strip(),
         log_file=log_file,
+        request_log=request_log,
     )
 
 

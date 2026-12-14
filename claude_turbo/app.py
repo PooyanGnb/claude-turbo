@@ -15,6 +15,7 @@ from starlette.requests import Request
 
 from claude_turbo.config import ReturnUrlError, Settings, check_return_url
 from claude_turbo.drivers.base import Driver
+from claude_turbo.request_log import RequestLog
 from claude_turbo.store import IdempotencyConflict, Store
 from claude_turbo.worker import Worker
 
@@ -35,7 +36,8 @@ def create_app(
     http_client: httpx.Client | None = None,
     start_worker: bool = True,
 ) -> FastAPI:
-    worker = Worker(store, driver, settings, client=http_client)
+    requests = RequestLog(settings.request_log)
+    worker = Worker(store, driver, settings, client=http_client, request_log=requests)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -44,6 +46,8 @@ def create_app(
             f"(driver={settings.driver})",
             flush=True,
         )
+        if settings.request_log:
+            print(f"request log {settings.request_log}", flush=True)
         if not settings.allowlist:
             print(
                 "warning: return URL allowlist is empty; any http or https URL is accepted",
@@ -51,6 +55,18 @@ def create_app(
             )
         if start_worker:
             worker.start()
+        for job in store.interrupted:
+            requests.write(
+                event="finished",
+                job_id=job.id,
+                ip=job.client_ip,
+                chat=job.chat,
+                status=job.status,
+                prompt=job.prompt,
+                result=job.result,
+                error=job.error,
+            )
+        store.interrupted = []
         yield
         if start_worker:
             worker.stop()
@@ -81,6 +97,13 @@ def create_app(
     @app.middleware("http")
     async def require_token(request: Request, call_next):
         if not token_ok(request.headers.get("authorization")):
+            requests.write(
+                event="rejected",
+                ip=_client_ip(request),
+                method=request.method,
+                path=request.url.path,
+                status=401,
+            )
             return JSONResponse(status_code=401, content={"detail": "invalid token"})
         return await call_next(request)
 
@@ -91,17 +114,29 @@ def create_app(
     @app.post("/v1/jobs", status_code=202)
     def create_job(
         body: CreateJobBody,
+        request: Request,
         _: None = Depends(authorized),
         idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     ) -> dict[str, str]:
+        ip = _client_ip(request)
         prompt = body.prompt.strip()
         if not prompt:
+            requests.write(event="rejected", ip=ip, path="/v1/jobs", status=422, detail="prompt is empty")
             raise HTTPException(status_code=422, detail="prompt is empty")
         try:
             check_return_url(body.return_url, settings.allowlist)
         except ReturnUrlError as exc:
+            requests.write(
+                event="rejected",
+                ip=ip,
+                path="/v1/jobs",
+                status=422,
+                detail=str(exc),
+                prompt=prompt,
+            )
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         key = idempotency_key.strip() if idempotency_key else None
+        prior = store.find_idempotency(key) if key else None
         try:
             job = store.create_job(
                 prompt=prompt,
@@ -109,12 +144,37 @@ def create_app(
                 metadata=body.metadata,
                 idempotency_key=key or None,
                 chat=body.chat,
+                client_ip=ip if prior is None else "",
             )
         except IdempotencyConflict as exc:
+            requests.write(
+                event="rejected",
+                ip=ip,
+                path="/v1/jobs",
+                status=409,
+                detail="idempotency key already used with a different request",
+                prompt=prompt,
+            )
             raise HTTPException(
                 status_code=409,
                 detail="idempotency key already used with a different request",
             ) from exc
+        if prior is not None:
+            requests.write(
+                event="replayed",
+                job_id=job.id,
+                ip=ip,
+                chat=job.chat,
+                prompt=prompt,
+            )
+        else:
+            requests.write(
+                event="accepted",
+                job_id=job.id,
+                ip=ip,
+                chat=job.chat,
+                prompt=prompt,
+            )
         return {"id": job.id, "status": job.status, "chat": job.chat}
 
     @app.get("/v1/jobs/{job_id}")
@@ -125,3 +185,9 @@ def create_app(
         return job.as_dict()
 
     return app
+
+
+def _client_ip(request: Request) -> str:
+    if request.client is None:
+        return ""
+    return request.client.host or ""

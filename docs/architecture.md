@@ -181,6 +181,7 @@ A local `config.toml`, not committed. `config.example.toml` lists every key. Def
 - driver (`auto`, `fake`, or `windows`)
 - path to Claude Desktop (empty uses the newest `app-*` install under `%LOCALAPPDATA%\AnthropicClaude` and starts it when the window is closed)
 - log file (default `claude-turbo.log`; prompt text only when `log_prompts` is true)
+- request log (default `claude-turbo-requests.log`): one JSON object per line with the caller IP, the prompt, and the result
 
 ## What this app does not do
 

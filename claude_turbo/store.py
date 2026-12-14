@@ -39,6 +39,7 @@ class Job:
     created_at: str
     started_at: str | None
     finished_at: str | None
+    client_ip: str = ""
 
     def as_dict(self) -> dict:
         return {
@@ -61,7 +62,7 @@ class Store:
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA busy_timeout=5000")
         self._migrate()
-        self.fail_interrupted()
+        self.interrupted = self.fail_interrupted()
 
     def close(self) -> None:
         with self._lock:
@@ -75,6 +76,7 @@ class Store:
         metadata: dict,
         idempotency_key: str | None,
         chat: str = CHAT_NEW,
+        client_ip: str = "",
     ) -> Job:
         if chat not in CHATS:
             raise ValueError(f"chat must be {CHAT_NEW!r} or {CHAT_CONTINUE!r}")
@@ -99,6 +101,7 @@ class Store:
                 created_at=utcnow(),
                 started_at=None,
                 finished_at=None,
+                client_ip=client_ip,
             )
             try:
                 self._insert(job)
@@ -109,6 +112,10 @@ class Store:
                 self._require_same(existing, prompt, return_url, metadata, chat)
                 return existing
             return job
+
+    def find_idempotency(self, key: str) -> Job | None:
+        with self._lock:
+            return self._find_key(key)
 
     def get(self, job_id: str) -> Job | None:
         with self._lock:
@@ -173,10 +180,15 @@ class Store:
                 (attempts, error, job_id),
             )
 
-    def fail_interrupted(self) -> int:
+    def fail_interrupted(self) -> list[Job]:
         """Mark jobs left running by a previous process as failed."""
         with self._lock:
-            cursor = self._conn.execute(
+            rows = self._conn.execute(
+                "SELECT id FROM jobs WHERE status = 'running'"
+            ).fetchall()
+            if not rows:
+                return []
+            self._conn.execute(
                 """
                 UPDATE jobs
                 SET status = 'failed',
@@ -186,7 +198,12 @@ class Store:
                 """,
                 (utcnow(),),
             )
-            return cursor.rowcount
+            jobs = []
+            for row in rows:
+                job = self._get(row["id"])
+                if job is not None:
+                    jobs.append(job)
+            return jobs
 
     def _migrate(self) -> None:
         self._conn.execute(
@@ -205,13 +222,16 @@ class Store:
                 created_at TEXT NOT NULL,
                 started_at TEXT,
                 finished_at TEXT,
-                chat TEXT NOT NULL DEFAULT 'new'
+                chat TEXT NOT NULL DEFAULT 'new',
+                client_ip TEXT NOT NULL DEFAULT ''
             )
             """
         )
         columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
         if "chat" not in columns:
             self._conn.execute("ALTER TABLE jobs ADD COLUMN chat TEXT NOT NULL DEFAULT 'new'")
+        if "client_ip" not in columns:
+            self._conn.execute("ALTER TABLE jobs ADD COLUMN client_ip TEXT NOT NULL DEFAULT ''")
         self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs (status, created_at)"
         )
@@ -222,8 +242,8 @@ class Store:
             INSERT INTO jobs (
                 id, status, prompt, return_url, metadata_json, result, error,
                 idempotency_key, webhook_attempts, webhook_error,
-                created_at, started_at, finished_at, chat
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                created_at, started_at, finished_at, chat, client_ip
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 job.id,
@@ -240,6 +260,7 @@ class Store:
                 job.started_at,
                 job.finished_at,
                 job.chat,
+                job.client_ip,
             ),
         )
 
@@ -290,4 +311,5 @@ class Store:
             started_at=row["started_at"],
             finished_at=row["finished_at"],
             chat=row["chat"],
+            client_ip=row["client_ip"] if "client_ip" in row.keys() else "",
         )

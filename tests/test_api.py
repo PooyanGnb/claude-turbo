@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -21,6 +24,7 @@ def stack(tmp_path):
         database=str(tmp_path / "jobs.db"),
         log_prompts=False,
         claude_path="",
+        request_log=str(tmp_path / "requests.log"),
     )
     store = Store(cfg.database)
     http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200)))
@@ -111,6 +115,7 @@ def test_allowlist_rejects_other_hosts(tmp_path) -> None:
         database=str(tmp_path / "jobs.db"),
         log_prompts=False,
         claude_path="",
+        request_log=str(tmp_path / "requests.log"),
     )
     store = Store(cfg.database)
     app = create_app(cfg, store, FakeDriver(), start_worker=False)
@@ -166,3 +171,35 @@ def test_idempotency_key(stack) -> None:
         json={"prompt": "different", "return_url": "https://example.test/hook"},
     )
     assert conflict.status_code == 409
+
+
+def test_request_log_stores_ip_prompt_and_result(stack) -> None:
+    client, app, _ = stack
+    denied = client.get("/health")
+    assert denied.status_code == 401
+    created = client.post(
+        "/v1/jobs",
+        headers={"Authorization": "Bearer test-token"},
+        json={
+            "prompt": "who is out",
+            "return_url": "https://example.test/hook",
+            "chat": "new",
+        },
+    )
+    assert created.status_code == 202
+    assert app.state.worker.step() is True
+    records = [
+        json.loads(line)
+        for line in Path(app.state.settings.request_log).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert any(row["event"] == "rejected" and row["status"] == 401 and row["ip"] for row in records)
+    accepted = next(row for row in records if row["event"] == "accepted")
+    finished = next(row for row in records if row["event"] == "finished")
+    assert accepted["ip"]
+    assert accepted["prompt"] == "who is out"
+    assert finished["job_id"] == accepted["job_id"]
+    assert finished["ip"] == accepted["ip"]
+    assert finished["status"] == "succeeded"
+    assert finished["result"] == "fake-driver: who is out"
+    assert finished["prompt"] == "who is out"

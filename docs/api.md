@@ -161,6 +161,10 @@ Use `chat` `new` for a task that must not see the previous conversation. Use `co
 
 `result` on a real laptop is Claude's own text, sometimes with extra window labels. A reply that starts with `fake-driver:` is the stand-in driver, not Claude.
 
+## Request log
+
+The laptop appends one JSON object per line to `claude-turbo-requests.log` (or the `request_log` path in `config.toml`). Each finished job has the caller IP, the prompt, and the result. A rejected call is recorded with the IP and the status, and the bearer token is not written. This file is on the laptop. It is not part of the webhook.
+
 ## Errors you can show
 
 | `error` | What happened |

@@ -23,10 +23,12 @@ driver = "auto"
 
 database = "claude-turbo.db"
 
-# Job id, status, duration, and errors. The reply is not written.
-# Prompt text is included only when log_prompts is true.
+# Short operational log. Prompt text is included only when log_prompts is true.
 log_file = "claude-turbo.log"
 log_prompts = false
+
+# One JSON object per line: caller IP, prompt, and result. Empty turns this off.
+request_log = "claude-turbo-requests.log"
 
 # Optional path to Claude.exe. Empty uses the newest app-* install
 # under %LOCALAPPDATA%\AnthropicClaude, or the Microsoft Store package

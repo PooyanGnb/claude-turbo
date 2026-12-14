@@ -10,6 +10,7 @@ import httpx
 
 from claude_turbo.config import Settings
 from claude_turbo.drivers.base import Driver, DriverError
+from claude_turbo.request_log import RequestLog
 from claude_turbo.store import Job, Store
 from claude_turbo.webhook import deliver
 
@@ -58,10 +59,12 @@ class Worker:
         driver: Driver,
         settings: Settings,
         client: httpx.Client | None = None,
+        request_log: RequestLog | None = None,
     ) -> None:
         self.store = store
         self.driver = driver
         self.settings = settings
+        self.request_log = request_log
         self.client = client or httpx.Client(timeout=30.0)
         self._owns_client = client is None
         self._stop = threading.Event()
@@ -131,6 +134,17 @@ class Worker:
         )
         self.store.record_webhook(job.id, attempts, error)
         recorded = self.store.get(job.id) or finished
+        if self.request_log is not None:
+            self.request_log.write(
+                event="finished",
+                job_id=recorded.id,
+                ip=recorded.client_ip,
+                chat=recorded.chat,
+                status=recorded.status,
+                prompt=recorded.prompt,
+                result=recorded.result,
+                error=recorded.error,
+            )
         log.info(
             "%s",
             format_job_log(

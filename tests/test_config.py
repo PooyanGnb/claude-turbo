@@ -51,6 +51,7 @@ def test_omitted_timeout_is_twelve_minutes(tmp_path: Path) -> None:
     settings = load_config(path)
     assert settings.job_timeout_seconds == 720
     assert settings.log_file == "claude-turbo.log"
+    assert settings.request_log == "claude-turbo-requests.log"
 
 
 def test_blank_log_file_uses_the_default(tmp_path: Path) -> None:

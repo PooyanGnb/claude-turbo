@@ -159,23 +159,21 @@ def create_app(
                 status_code=409,
                 detail="idempotency key already used with a different request",
             ) from exc
+        response = {"id": job.id, "status": job.status, "chat": job.chat}
+        record = {
+            "job_id": job.id,
+            "ip": ip,
+            "chat": job.chat,
+            "prompt": prompt,
+            "return_url": job.return_url,
+            "metadata": job.metadata,
+            "response": response,
+        }
         if prior is not None:
-            requests.write(
-                event="replayed",
-                job_id=job.id,
-                ip=ip,
-                chat=job.chat,
-                prompt=prompt,
-            )
+            requests.write(event="replayed", **record)
         else:
-            requests.write(
-                event="accepted",
-                job_id=job.id,
-                ip=ip,
-                chat=job.chat,
-                prompt=prompt,
-            )
-        return {"id": job.id, "status": job.status, "chat": job.chat}
+            requests.write(event="accepted", **record)
+        return response
 
     @app.get("/v1/jobs/{job_id}")
     def read_job(job_id: str, _: None = Depends(authorized)) -> dict:

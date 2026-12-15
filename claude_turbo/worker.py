@@ -135,6 +135,7 @@ class Worker:
         self.store.record_webhook(job.id, attempts, error)
         recorded = self.store.get(job.id) or finished
         if self.request_log is not None:
+            return_data = recorded.as_dict()
             self.request_log.write(
                 event="finished",
                 job_id=recorded.id,
@@ -144,6 +145,11 @@ class Worker:
                 prompt=recorded.prompt,
                 result=recorded.result,
                 error=recorded.error,
+                return_url=recorded.return_url,
+                metadata=recorded.metadata,
+                return_data=return_data,
+                webhook_attempts=attempts,
+                webhook_error=error,
             )
         log.info(
             "%s",

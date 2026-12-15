@@ -163,7 +163,7 @@ Use `chat` `new` for a task that must not see the previous conversation. Use `co
 
 ## Request log
 
-The laptop appends one JSON object per line to `claude-turbo-requests.log` (or the `request_log` path in `config.toml`). Each finished job has the caller IP, the prompt, and the result. A rejected call is recorded with the IP and the status, and the bearer token is not written. This file is on the laptop. It is not part of the webhook.
+The laptop appends one JSON object per line to `claude-turbo-requests.log` (or the `request_log` path in `config.toml`). An accepted line stores the caller IP, the prompt, `return_url`, `metadata`, and the `202` body. A finished line stores those plus `result`, `error`, and `return_data`, which is the JSON posted to `return_url`. A rejected call is recorded with the IP and the status. The bearer token is not written. This file is on the laptop. It is not part of the webhook.
 
 ## Errors you can show
 

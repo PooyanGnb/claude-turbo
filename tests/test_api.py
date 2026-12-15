@@ -203,3 +203,7 @@ def test_request_log_stores_ip_prompt_and_result(stack) -> None:
     assert finished["status"] == "succeeded"
     assert finished["result"] == "fake-driver: who is out"
     assert finished["prompt"] == "who is out"
+    assert finished["return_url"] == "https://example.test/hook"
+    assert finished["return_data"]["id"] == accepted["job_id"]
+    assert finished["return_data"]["result"] == "fake-driver: who is out"
+    assert accepted["response"]["status"] == "queued"

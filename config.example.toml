@@ -35,3 +35,6 @@ request_log = "claude-turbo-requests.log"
 # AnthropicPBC.Claude when that folder is not there.
 # The Squirrel stub claude.exe is not used.
 claude_path = ""
+
+# Model chosen in Claude Desktop before each prompt. Empty leaves the current choice.
+claude_model = "Sonnet 5.5"

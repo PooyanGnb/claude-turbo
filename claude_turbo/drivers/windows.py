@@ -649,6 +649,34 @@ def _name_is_show_sidebar(name: str) -> bool:
     return cleaned in {"show sidebar", "seitenleiste anzeigen"}
 
 
+def _model_label(name: str) -> str:
+    """The model shown on the picker, without the "Model:" prefix."""
+    cleaned = " ".join(name.split())
+    folded = cleaned.casefold()
+    for prefix in ("model:", "modell:"):
+        if folded.startswith(prefix):
+            return cleaned.split(":", 1)[1].strip()
+    return ""
+
+
+def _name_is_model_button(name: str) -> bool:
+    return bool(_model_label(name))
+
+
+def model_already_selected(button_name: str, wanted: str) -> bool:
+    current = _model_label(button_name).casefold()
+    target = " ".join(wanted.split()).casefold()
+    return bool(target) and (current == target or current.startswith(target + " "))
+
+
+def _model_option_matches(name: str, wanted: str) -> bool:
+    folded = " ".join(name.split()).casefold()
+    target = " ".join(wanted.split()).casefold()
+    if not folded or not target or folded.startswith(("model:", "modell:")):
+        return False
+    return folded == target or folded.startswith(target + " ") or folded.endswith(" " + target)
+
+
 def _control_type(element) -> str:
     try:
         return element.element_info.control_type or ""
@@ -694,6 +722,35 @@ def _find_named(window, predicate, limit: int = 5000):
 
 def _find_new_chat(window, limit: int = 5000):
     return _find_named(window, _name_is_new_chat, limit)
+
+
+def _click_model_option(wanted: str) -> bool:
+    import re
+
+    title_re = ".*" + re.escape(wanted) + ".*"
+    candidates = []
+    labels: list[str] = []
+    for window in _desktop_windows():
+        try:
+            matches = window.descendants(title_re=title_re)
+        except Exception:
+            continue
+        for element in matches:
+            name = " ".join(_window_title(element).split())
+            if name and name not in labels and len(labels) < 30:
+                labels.append(name)
+            if _model_option_matches(name, wanted):
+                candidates.append(element)
+    if not candidates:
+        log.warning("Claude model menu items: %s", ", ".join(labels[:30]))
+        return False
+    candidates.sort(key=lambda item: len(_window_title(item)))
+    try:
+        candidates[0].click_input()
+    except Exception:
+        log.warning("could not click Claude model %s", wanted, exc_info=True)
+        return False
+    return True
 
 
 def _stop_control_visible(window) -> bool:
@@ -786,11 +843,13 @@ class WindowsDriver(Driver):
         poll_seconds: float = 1.0,
         stable_polls: int = 2,
         claude_path: str = "",
+        claude_model: str = "Sonnet 5.5",
         start_timeout: float = START_TIMEOUT_SECONDS,
     ) -> None:
         self.poll_seconds = poll_seconds
         self.stable_polls = stable_polls
         self.claude_path = claude_path
+        self.claude_model = claude_model
         self.start_timeout = start_timeout
         self._before = ""
         self._chrome_tabs = ChromeTabSession()
@@ -814,6 +873,8 @@ class WindowsDriver(Driver):
             window = self._window()
         elif chat != "continue":
             raise DriverError("chat must be 'new' or 'continue'")
+        self._select_model(window)
+        window = self._window()
         self._before = self._read(window)
         self._focus_composer(window)
         _set_clipboard(prompt)
@@ -1051,6 +1112,28 @@ class WindowsDriver(Driver):
             )
         except OSError as exc:
             raise DriverError(f"could not start Claude Desktop: {exc}") from exc
+
+    def _select_model(self, window) -> None:
+        wanted = self.claude_model.strip()
+        if not wanted:
+            return
+        button = _find_named(window, _name_is_model_button)
+        if button is None:
+            raise DriverError(f"could not find the Claude model button to select {wanted}")
+        current = _window_title(button)
+        if model_already_selected(current, wanted):
+            log.info("Claude model is already %s", wanted)
+            return
+        try:
+            button.click_input()
+        except Exception as exc:
+            raise DriverError(f"could not open the Claude model menu: {exc}") from exc
+        time.sleep(0.4)
+        if not _click_model_option(wanted):
+            _send_escape(window)
+            raise DriverError(f"could not select Claude model {wanted}")
+        log.info("selected Claude model %s", wanted)
+        time.sleep(0.3)
 
     def _start_new_chat(self, window) -> None:
         target = _find_new_chat(window)

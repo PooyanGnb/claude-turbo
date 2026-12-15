@@ -40,7 +40,11 @@ def main(argv: list[str] | None = None) -> None:
     configure_logging(settings.log_file)
     store = Store(settings.database)
     try:
-        driver = build_driver(settings.driver, claude_path=settings.claude_path)
+        driver = build_driver(
+            settings.driver,
+            claude_path=settings.claude_path,
+            claude_model=settings.claude_model,
+        )
     except DriverError as exc:
         raise SystemExit(str(exc)) from exc
     app = create_app(settings, store, driver)

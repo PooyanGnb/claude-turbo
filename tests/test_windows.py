@@ -14,6 +14,7 @@ from claude_turbo.drivers.windows import (
     _name_is_show_sidebar,
     _prepend_dll_path,
     model_already_selected,
+    model_menu_keystrokes,
     next_stable_count,
     polls_until_reply,
     reply_is_busy,
@@ -23,11 +24,20 @@ from claude_turbo.drivers.windows import (
 
 def test_sonnet_is_selected_when_the_picker_shows_opus() -> None:
     assert model_already_selected("Model: Opus 5.5 Medium", "Sonnet 5.5") is False
+    assert model_already_selected("Opus 5.5 Medium", "Sonnet 5.5") is False
     assert model_already_selected("Model: Sonnet 5.5 Medium", "Sonnet 5.5") is True
+    assert model_already_selected("Sonnet 5.5 Medium", "Sonnet 5.5") is True
     assert _model_option_matches("Sonnet 5.5", "Sonnet 5.5")
-    assert _model_option_matches("Sonnet 5.5 Medium", "Sonnet 5.5")
+    assert _model_option_matches("Sonnet 5.5\nMost efficient for simpler tasks", "Sonnet 5.5")
+    assert _model_option_matches("Sonnet 5.5 Most efficient for simpler tasks", "Sonnet 5.5")
+    assert not _model_option_matches("Sonnet 5.5 Medium", "Sonnet 5.5")
     assert not _model_option_matches("Model: Sonnet 5.5", "Sonnet 5.5")
     assert not _model_option_matches("Opus 5.5 Medium", "Sonnet 5.5")
+    assert not _model_option_matches("Haiku 5.5", "Sonnet 5.5")
+    assert not _model_option_matches("Medium", "Sonnet 5.5")
+    assert model_menu_keystrokes("Model: Opus 5.5 Medium", "Sonnet 5.5") == "{DOWN}{ENTER}"
+    assert model_menu_keystrokes("Haiku 5.5", "Sonnet 5.5") == "{UP}{ENTER}"
+    assert model_menu_keystrokes("Fable 5.2", "Sonnet 5.5") == "{DOWN}{DOWN}{ENTER}"
 
 
 def test_dll_folder_is_prepended_once() -> None:

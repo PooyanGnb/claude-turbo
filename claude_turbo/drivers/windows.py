@@ -649,32 +649,97 @@ def _name_is_show_sidebar(name: str) -> bool:
     return cleaned in {"show sidebar", "seitenleiste anzeigen"}
 
 
-def _model_label(name: str) -> str:
-    """The model shown on the picker, without the "Model:" prefix."""
-    cleaned = " ".join(name.split())
+# Closed picker text is "Opus 5.5 Medium": the model, then the Effort value.
+# The open menu lists each model on its own row, with Medium only under Effort.
+_MENU_MODELS = ("Fable 5.2", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5")
+_EFFORTS = ("xhigh", "medium", "high", "low", "max")
+_MENU_MARKER_RE = ".*(More models|Most efficient for simpler tasks|Buy credits|For your toughest challenges).*"
+
+
+def _picker_label(name: str) -> str:
+    """Model button text. "Model: Opus 5.5 Medium" and "Opus 5.5 Medium" both count."""
+    cleaned = " ".join(name.replace("\u00a0", " ").split())
     folded = cleaned.casefold()
     for prefix in ("model:", "modell:"):
         if folded.startswith(prefix):
             return cleaned.split(":", 1)[1].strip()
+    return cleaned
+
+
+def _effort_suffix(label: str) -> str:
+    folded = label.casefold()
+    for effort in _EFFORTS:
+        if folded.endswith(" " + effort):
+            return effort
     return ""
 
 
+def _model_family(name: str) -> str:
+    """Model name without the Effort word. "Opus 5.5 Medium" is Opus 5.5."""
+    label = _picker_label(name)
+    effort = _effort_suffix(label)
+    if not effort:
+        return label
+    return label[: -(len(effort) + 1)].strip()
+
+
 def _name_is_model_button(name: str) -> bool:
-    return bool(_model_label(name))
+    raw = " ".join(name.replace("\u00a0", " ").split())
+    if not raw:
+        return False
+    if raw.casefold().startswith(("model:", "modell:")):
+        return bool(_picker_label(raw))
+    family = _model_family(raw).casefold()
+    known = {item.casefold() for item in _MENU_MODELS}
+    # A menu row is "Sonnet 5.5". The button keeps the effort: "Sonnet 5.5 Medium".
+    return family in known and bool(_effort_suffix(_picker_label(raw)))
 
 
 def model_already_selected(button_name: str, wanted: str) -> bool:
-    current = _model_label(button_name).casefold()
-    target = " ".join(wanted.split()).casefold()
-    return bool(target) and (current == target or current.startswith(target + " "))
+    current = _model_family(button_name).casefold()
+    target = _model_family(wanted).casefold()
+    return bool(current) and current == target
+
+
+def model_menu_keystrokes(current: str, wanted: str) -> str:
+    """Arrow keys from the checked row to the wanted one, then Enter.
+
+    The open menu order is Fable, Opus, Sonnet, Haiku. The check stays on the
+    current model until Enter, so one Down from Opus lands on Sonnet.
+    """
+    names = [item.casefold() for item in _MENU_MODELS]
+    try:
+        start = names.index(_model_family(current).casefold())
+        end = names.index(_model_family(wanted).casefold())
+    except ValueError:
+        return ""
+    delta = end - start
+    if delta == 0:
+        return "{ENTER}"
+    key = "{DOWN}" if delta > 0 else "{UP}"
+    return key * abs(delta) + "{ENTER}"
 
 
 def _model_option_matches(name: str, wanted: str) -> bool:
-    folded = " ".join(name.split()).casefold()
-    target = " ".join(wanted.split()).casefold()
-    if not folded or not target or folded.startswith(("model:", "modell:")):
+    """True for the Sonnet row, including its subtitle line. Not the Effort value."""
+    target = _model_family(wanted).casefold()
+    if not target:
         return False
-    return folded == target or folded.startswith(target + " ") or folded.endswith(" " + target)
+    raw = name.replace("\u00a0", " ")
+    if raw.strip().casefold().startswith(("model:", "modell:")):
+        return False
+    lines = [" ".join(line.split()) for line in raw.splitlines() if line.strip()]
+    if not lines:
+        return False
+    if _effort_suffix(lines[0]):
+        return False
+    if lines[0].casefold() == target:
+        return True
+    collapsed = " ".join(lines).casefold()
+    if not collapsed.startswith(target + " "):
+        return False
+    rest = collapsed[len(target) + 1 :]
+    return rest not in _EFFORTS
 
 
 def _control_type(element) -> str:
@@ -724,33 +789,126 @@ def _find_new_chat(window, limit: int = 5000):
     return _find_named(window, _name_is_new_chat, limit)
 
 
-def _click_model_option(wanted: str) -> bool:
-    import re
-
-    title_re = ".*" + re.escape(wanted) + ".*"
-    candidates = []
-    labels: list[str] = []
-    for window in _desktop_windows():
-        try:
-            matches = window.descendants(title_re=title_re)
-        except Exception:
-            continue
-        for element in matches:
-            name = " ".join(_window_title(element).split())
-            if name and name not in labels and len(labels) < 30:
-                labels.append(name)
-            if _model_option_matches(name, wanted):
-                candidates.append(element)
-    if not candidates:
-        log.warning("Claude model menu items: %s", ", ".join(labels[:30]))
-        return False
-    candidates.sort(key=lambda item: len(_window_title(item)))
+def _element_rect(element):
     try:
-        candidates[0].click_input()
+        rect = element.rectangle()
+        return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
     except Exception:
-        log.warning("could not click Claude model %s", wanted, exc_info=True)
+        return None
+
+
+def _rect_is_menu_row(rect) -> bool:
+    if rect is None:
+        return False
+    left, top, right, bottom = rect
+    width = right - left
+    height = bottom - top
+    return width >= 24 and 8 <= height <= 140 and top >= 0 and left >= 0
+
+
+def _row_target(element):
+    """Click the row, not a one-word subtitle, when the title is a text node."""
+    if _control_type(element) != "Text":
+        return element
+    try:
+        parent = element.parent()
+    except Exception:
+        return element
+    if parent is not None and _rect_is_menu_row(_element_rect(parent)):
+        return parent
+    return element
+
+
+def _click_element(element) -> bool:
+    rect = _element_rect(element)
+    if not _rect_is_menu_row(rect):
+        return False
+    try:
+        element.click_input()
+        return True
+    except Exception:
+        pass
+    try:
+        from pywinauto import mouse
+
+        left, top, right, bottom = rect
+        mouse.click(button="left", coords=((left + right) // 2, (top + bottom) // 2))
+    except Exception:
         return False
     return True
+
+
+def _model_menu_windows(window) -> list:
+    windows = [window]
+    try:
+        windows.extend(_menu_popups([window]))
+    except Exception:
+        pass
+    return windows
+
+
+def _model_menu_is_open(window) -> bool:
+    for item in _model_menu_windows(window):
+        if _named_descendants(item, _MENU_MARKER_RE):
+            return True
+    return False
+
+
+def _is_expanded(element) -> bool:
+    try:
+        return bool(element.is_expanded())
+    except Exception:
+        return False
+
+
+def _find_model_row(wanted: str, window, labels: list[str]):
+    import re
+
+    title_re = ".*" + re.escape(_model_family(wanted)) + ".*"
+    candidates = []
+    for item in _model_menu_windows(window):
+        for element in _named_descendants(item, title_re):
+            name = _window_title(element)
+            shown = " ".join(name.split())
+            if shown and shown not in labels and len(labels) < 30:
+                labels.append(shown)
+            if not _model_option_matches(name, wanted):
+                continue
+            if not _rect_is_menu_row(_element_rect(element)):
+                continue
+            candidates.append(element)
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: len(" ".join(_window_title(item).split())))
+    return candidates[0]
+
+
+def _click_model_option(wanted: str, window) -> bool:
+    deadline = time.time() + 1.6
+    labels: list[str] = []
+    while True:
+        found = _find_model_row(wanted, window, labels)
+        if found is not None and _click_element(_row_target(found)):
+            return True
+        if time.time() >= deadline:
+            break
+        time.sleep(0.2)
+    log.warning("Claude model menu items: %s", ", ".join(labels[:30]))
+    return False
+
+
+def _type_model_keys(keys: str) -> None:
+    """Keys go to the open menu. Focusing the main window would close it."""
+    from pywinauto.keyboard import send_keys
+
+    send_keys(keys, pause=0.15)
+
+
+def _button_shows_model(window, wanted: str) -> bool:
+    button = _find_named(window, _name_is_model_button)
+    if button is None:
+        return False
+    return model_already_selected(_window_title(button), wanted)
 
 
 def _stop_control_visible(window) -> bool:
@@ -1124,16 +1282,42 @@ class WindowsDriver(Driver):
         if model_already_selected(current, wanted):
             log.info("Claude model is already %s", wanted)
             return
+        log.info("Claude model button is %s; choosing %s", " ".join(current.split()), wanted)
         try:
             button.click_input()
         except Exception as exc:
             raise DriverError(f"could not open the Claude model menu: {exc}") from exc
-        time.sleep(0.4)
-        if not _click_model_option(wanted):
-            _send_escape(window)
-            raise DriverError(f"could not select Claude model {wanted}")
-        log.info("selected Claude model %s", wanted)
-        time.sleep(0.3)
+        time.sleep(0.45)
+        keys = model_menu_keystrokes(current, wanted)
+        if keys:
+            if _is_expanded(button) or _model_menu_is_open(window):
+                log.info("Claude model menu is open; sending %s", keys)
+            else:
+                log.info("Claude model menu rows were not listed; sending %s", keys)
+            try:
+                _type_model_keys(keys)
+            except Exception:
+                log.warning("could not send Claude model keys", exc_info=True)
+            else:
+                time.sleep(0.35)
+                if _button_shows_model(self._window(), wanted):
+                    log.info("selected Claude model %s", wanted)
+                    return
+        _send_escape(window)
+        time.sleep(0.2)
+        window = self._window()
+        button = _find_named(window, _name_is_model_button)
+        if button is not None:
+            try:
+                button.click_input()
+            except Exception as exc:
+                raise DriverError(f"could not open the Claude model menu: {exc}") from exc
+            time.sleep(0.45)
+            if _click_model_option(wanted, window) and _button_shows_model(self._window(), wanted):
+                log.info("selected Claude model %s", wanted)
+                return
+        _send_escape(self._window())
+        raise DriverError(f"could not select Claude model {wanted}")
 
     def _start_new_chat(self, window) -> None:
         target = _find_new_chat(window)

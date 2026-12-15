@@ -1,3 +1,4 @@
+import os
 import sys
 
 import pytest
@@ -10,11 +11,20 @@ from claude_turbo.drivers.windows import (
     _is_claude_exe,
     _name_is_new_chat,
     _name_is_show_sidebar,
+    _prepend_dll_path,
     next_stable_count,
     polls_until_reply,
     reply_is_busy,
     reply_is_settled,
 )
+
+
+def test_dll_folder_is_prepended_once() -> None:
+    folder = "/venv/pywin32_system32"
+    once = _prepend_dll_path("/usr/bin", folder)
+    twice = _prepend_dll_path(once, folder)
+    assert twice == once
+    assert once.split(os.pathsep).count(folder) == 1
 
 
 def test_stable_count_waits_for_unchanged_text() -> None:

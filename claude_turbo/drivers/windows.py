@@ -41,9 +41,25 @@ COMPOSER_TYPES = ("Edit", "Document")
 CHROME_TITLE_SUFFIXES = (" - Google Chrome", " - Chrome")
 
 
-def _import_desktop():
-    """Import pywinauto after pointing Windows at the virtualenv's pywin32 DLLs."""
+def _prepend_dll_path(path: str, folder: str) -> str:
+    """Add a DLL folder once. Repeating it grows PATH until Windows rejects it."""
+    if not folder:
+        return path
+    parts = [part for part in path.split(os.pathsep) if part]
+    if folder in parts:
+        return path
+    return folder if not path else folder + os.pathsep + path
+
+
+_dll_paths_ready = False
+
+
+def _prepare_win32_dlls() -> None:
+    global _dll_paths_ready
+    if _dll_paths_ready:
+        return
     site = Path(sys.prefix) / "Lib" / "site-packages"
+    path = os.environ.get("PATH", "")
     for folder in (site / "pywin32_system32", site / "win32"):
         if not folder.is_dir():
             continue
@@ -51,7 +67,15 @@ def _import_desktop():
             os.add_dll_directory(str(folder))
         except (AttributeError, OSError, FileNotFoundError):
             pass
-        os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+        path = _prepend_dll_path(path, str(folder))
+    if path != os.environ.get("PATH", ""):
+        os.environ["PATH"] = path
+    _dll_paths_ready = True
+
+
+def _import_desktop():
+    """Import pywinauto after pointing Windows at the virtualenv's pywin32 DLLs."""
+    _prepare_win32_dlls()
     try:
         from pywinauto import Desktop
     except ImportError as exc:

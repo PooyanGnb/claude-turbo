@@ -11,6 +11,9 @@ from claude_turbo.drivers.windows import (
     _name_is_new_chat,
     _name_is_show_sidebar,
     next_stable_count,
+    polls_until_reply,
+    reply_is_busy,
+    reply_is_settled,
 )
 
 
@@ -20,6 +23,19 @@ def test_stable_count_waits_for_unchanged_text() -> None:
     assert next_stable_count("old", "old\nreply", "old\nreply", 0) == 1
     assert next_stable_count("old", "old\nreply", "old\nreply", 1) == 2
     assert next_stable_count("old", "old\nreply", "old\nreply more", 1) == 0
+    assert next_stable_count("old", "prompt\nClaude is responding", "prompt\nClaude is responding", 1, busy=True) == 0
+
+
+def test_reply_stays_busy_until_claude_responded() -> None:
+    running = "Do this whole check now in Chrome.\nClaude is responding"
+    assert reply_is_busy(running)
+    assert not reply_is_settled("", running)
+    done = "Do this whole check now in Chrome.\nClaude responded: {\"board\":\"Hünersdorff\"}"
+    assert not reply_is_busy(done)
+    assert reply_is_settled("", done)
+    assert not reply_is_settled("Claude responded: old", "Claude responded: old\nClaude is responding")
+    assert polls_until_reply(True, 2) == 2
+    assert polls_until_reply(False, 2) == 30
 
 
 def test_claude_exe_name() -> None:

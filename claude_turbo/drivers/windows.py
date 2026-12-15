@@ -672,6 +672,19 @@ def _find_new_chat(window, limit: int = 5000):
     return _find_named(window, _name_is_new_chat, limit)
 
 
+def _stop_control_visible(window) -> bool:
+    """The stop control is on screen only while Claude is still producing a reply."""
+    try:
+        buttons = window.descendants(control_type="Button")
+    except Exception:
+        return False
+    for button in list(buttons)[:80]:
+        name = " ".join(_window_title(button).split()).casefold()
+        if name in _STOP_BUTTONS:
+            return True
+    return False
+
+
 def _interactive_names(window, limit: int = 30) -> list[str]:
     names = []
     for child in _walk_controls(window):
@@ -686,8 +699,58 @@ def _interactive_names(window, limit: int = 30) -> list[str]:
     return names
 
 
-def next_stable_count(before: str, previous: str, current: str, stable_count: int) -> int:
+_STOP_BUTTONS = {"stop", "stop responding", "stop response", "stop generating"}
+
+
+def _status_lines(text: str) -> list[str]:
+    lines = []
+    for line in text.splitlines():
+        cleaned = " ".join(line.split()).casefold()
+        if cleaned:
+            lines.append(cleaned)
+    return lines
+
+
+def _is_running_line(line: str) -> bool:
+    return line in {"claude is responding", "claude is thinking"} or line.startswith(
+        ("claude is responding ", "claude is thinking ")
+    )
+
+
+def _is_done_line(line: str) -> bool:
+    return line == "claude responded" or line.startswith(("claude responded:", "claude responded "))
+
+
+def reply_is_busy(text: str) -> bool:
+    """True while the window still says Claude is working."""
+    return any(_is_running_line(line) for line in _status_lines(text))
+
+
+def reply_is_settled(before: str, current: str) -> bool:
+    """True when a new "Claude responded" line appeared after the prompt was sent."""
+    return sum(1 for line in _status_lines(current) if _is_done_line(line)) > sum(
+        1 for line in _status_lines(before) if _is_done_line(line)
+    )
+
+
+def polls_until_reply(settled: bool, stable_polls: int) -> int:
+    """A finished status can settle quickly. A pause with no status must last longer."""
+    if settled:
+        return stable_polls
+    return max(stable_polls, 30)
+
+
+def next_stable_count(
+    before: str,
+    previous: str,
+    current: str,
+    stable_count: int,
+    *,
+    busy: bool = False,
+) -> int:
     """Count consecutive reads that differ from the pre-submit text and match each other."""
+    if busy:
+        return 0
     if current.strip() and current != before and current == previous:
         return stable_count + 1
     return 0
@@ -742,13 +805,19 @@ class WindowsDriver(Driver):
         deadline = time.monotonic() + timeout
         previous = self._before
         stable = 0
+        announced = False
         while time.monotonic() < deadline:
             remaining = deadline - time.monotonic()
             time.sleep(min(self.poll_seconds, remaining))
-            current = self._read(self._window())
-            stable = next_stable_count(self._before, previous, current, stable)
+            window = self._window()
+            current = self._read(window)
+            busy = reply_is_busy(current) or _stop_control_visible(window)
+            if busy and not announced:
+                log.info("waiting while Claude is still responding")
+                announced = True
+            stable = next_stable_count(self._before, previous, current, stable, busy=busy)
             previous = current
-            if stable >= self.stable_polls:
+            if stable >= polls_until_reply(reply_is_settled(self._before, current), self.stable_polls):
                 return current
         raise DriverError("timed out waiting for Claude reply; the window text did not change")
 

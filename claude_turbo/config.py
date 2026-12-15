@@ -27,7 +27,7 @@ class Settings:
     claude_path: str
     log_file: str = "claude-turbo.log"
     request_log: str = "claude-turbo-requests.log"
-    claude_model: str = "Sonnet 5.5"
+    claude_model: str = ""
 
 
 class ReturnUrlError(ValueError):
@@ -102,7 +102,7 @@ def load_config(path: Path) -> Settings:
         claude_path=str(raw.get("claude_path", "")).strip(),
         log_file=log_file,
         request_log=request_log,
-        claude_model=str(raw.get("claude_model", "Sonnet 5.5")).strip(),
+        claude_model=str(raw.get("claude_model", "")).strip(),
     )
 
 

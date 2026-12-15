@@ -1001,7 +1001,7 @@ class WindowsDriver(Driver):
         poll_seconds: float = 1.0,
         stable_polls: int = 2,
         claude_path: str = "",
-        claude_model: str = "Sonnet 5.5",
+        claude_model: str = "",
         start_timeout: float = START_TIMEOUT_SECONDS,
     ) -> None:
         self.poll_seconds = poll_seconds

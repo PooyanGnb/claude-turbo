@@ -11,7 +11,7 @@ from claude_turbo.drivers.windows import WindowsDriver
 __all__ = ["Driver", "DriverError", "FakeDriver", "WindowsDriver", "build_driver"]
 
 
-def build_driver(name: str, *, claude_path: str = "", claude_model: str = "Sonnet 5.5") -> Driver:
+def build_driver(name: str, *, claude_path: str = "", claude_model: str = "") -> Driver:
     if name == "fake":
         return FakeDriver()
     if name == "windows":

@@ -36,5 +36,6 @@ request_log = "claude-turbo-requests.log"
 # The Squirrel stub claude.exe is not used.
 claude_path = ""
 
-# Model chosen in Claude Desktop before each prompt. Empty leaves the current choice.
-claude_model = "Sonnet 5.5"
+# Model chosen in Claude Desktop before each prompt.
+# Empty leaves the model already set in Claude, including its default.
+claude_model = ""

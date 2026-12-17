@@ -107,6 +107,16 @@ def test_new_chat_hyperlink_is_found_before_a_long_transcript() -> None:
     assert _find_new_chat(window, limit=500) is link
 
 
+def test_new_chat_is_found_beside_a_long_transcript_inside_the_document() -> None:
+    messages = [_Node(f"message {index}", "Group") for index in range(600)]
+    transcript = _Node("transcript", "Group", messages)
+    link = _Node("New chat", "Hyperlink")
+    sidebar = _Node("sidebar", "Group", [link])
+    document = _Node("chat", "Document", [transcript, sidebar])
+    window = _Node("Claude", "Window", [document])
+    assert _find_new_chat(window, limit=80) is link
+
+
 def test_windows_driver_refuses_other_platforms() -> None:
     if sys.platform == "win32":
         pytest.skip("this check is for development machines")

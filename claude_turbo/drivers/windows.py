@@ -37,6 +37,7 @@ log = logging.getLogger("claude_turbo.windows")
 
 WINDOW_TITLE_RE = ".*Claude.*"
 CLEANUP_REPLY_SECONDS = 240
+NEW_CHAT_WAIT_SECONDS = 8
 COMPOSER_TYPES = ("Edit", "Document")
 CHROME_TITLE_SUFFIXES = (" - Google Chrome", " - Chrome")
 
@@ -637,6 +638,9 @@ def _store_app_ids() -> list[str]:
 
 
 _DEFER_CONTROL_TYPES = {"Document", "List", "DataGrid", "Table"}
+# A chat transcript is one parent with a child per message. Visit the small
+# sidebar branch before that parent so New chat is not past the search limit.
+_BULKY_CHILD_COUNT = 20
 
 
 def _name_is_new_chat(name: str) -> bool:
@@ -749,17 +753,26 @@ def _control_type(element) -> str:
         return ""
 
 
+def _child_count(element) -> int:
+    try:
+        return len(element.children())
+    except Exception:
+        return 0
+
+
 def _walk_controls(window, limit: int = 5000):
     """Visit controls, leaving the message transcript until the toolbar is done.
 
     Text nodes are skipped so a long chat cannot use up the search budget.
+    A branch with many children is visited after the small branches beside it.
     """
     queue = [window]
     deferred = []
+    bulky = []
     seen = 0
-    while (queue or deferred) and seen < limit:
+    while (queue or deferred or bulky) and seen < limit:
         if not queue:
-            queue.append(deferred.pop(0))
+            queue.append(deferred.pop(0) if deferred else bulky.pop(0))
         current = queue.pop(0)
         try:
             children = current.children()
@@ -772,6 +785,8 @@ def _walk_controls(window, limit: int = 5000):
             yield child
             if _control_type(child) in _DEFER_CONTROL_TYPES:
                 deferred.append(child)
+            elif _child_count(child) > _BULKY_CHILD_COUNT:
+                bulky.append(child)
             else:
                 queue.append(child)
             if seen >= limit:
@@ -1320,21 +1335,43 @@ class WindowsDriver(Driver):
         raise DriverError(f"could not select Claude model {wanted}")
 
     def _start_new_chat(self, window) -> None:
-        target = _find_new_chat(window)
-        if target is None:
-            sidebar = _find_named(window, _name_is_show_sidebar)
-            if sidebar is not None:
-                sidebar.click_input()
-                time.sleep(0.4)
-                target = _find_new_chat(self._window())
-        if target is None:
-            log.warning(
-                "new chat control was not found; saw %s",
-                ", ".join(_interactive_names(window)),
-            )
-            raise DriverError("could not start a new Claude chat")
-        target.click_input()
-        time.sleep(0.4)
+        """Click New chat. The sidebar link appears late after a long chat or a collapse."""
+        deadline = time.monotonic() + NEW_CHAT_WAIT_SECONDS
+        opened_sidebar = False
+        dismissed = False
+        while True:
+            target = _find_new_chat(window)
+            if target is not None:
+                try:
+                    target.click_input()
+                except Exception:
+                    log.warning("New chat control could not be clicked", exc_info=True)
+                else:
+                    time.sleep(0.4)
+                    return
+            elif not opened_sidebar:
+                sidebar = _find_named(window, _name_is_show_sidebar)
+                if sidebar is not None:
+                    log.info("opening the Claude sidebar to find New chat")
+                    try:
+                        sidebar.click_input()
+                    except Exception:
+                        log.warning("Show sidebar could not be clicked", exc_info=True)
+                    opened_sidebar = True
+            elif not dismissed:
+                log.info("dismissing a Claude dialog that is hiding New chat")
+                _send_escape(window)
+                dismissed = True
+                opened_sidebar = False
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.4)
+            window = self._window()
+        log.warning(
+            "new chat control was not found; saw %s",
+            ", ".join(_interactive_names(window)),
+        )
+        raise DriverError("could not start a new Claude chat")
 
     def _focus_composer(self, window) -> None:
         window.set_focus()
